@@ -1,0 +1,10 @@
+
+streamlit
+google-genai
+python-dotenv
+pypdf
+pandas
+plotly
+reportlab
+pyttsx3
+SpeechRecognition
