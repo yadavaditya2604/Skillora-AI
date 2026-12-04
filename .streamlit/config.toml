@@ -1,0 +1,30 @@
+[theme]
+base = "dark"
+primaryColor = "#3B82F6"
+backgroundColor = "#0B1020"
+secondaryBackgroundColor = "#11182B"
+textColor = "#F8FAFC"
+linkColor = "#60A5FA"
+borderColor = "#26334D"
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+headingFont = "Manrope:https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap"
+baseFontSize = 16
+baseFontWeight = 400
+headingFontSizes = ["2.5rem", "2rem", "1.5rem", "1.25rem", "1rem", "0.875rem"]
+headingFontWeights = [800, 750, 700, 650, 600, 600]
+metricValueFontSize = "1.8rem"
+metricValueFontWeight = 750
+baseRadius = "large"
+buttonRadius = "large"
+showWidgetBorder = true
+showSidebarBorder = true
+paddingTop = "1.25rem"
+paddingBottom = "2rem"
+
+[theme.sidebar]
+backgroundColor = "#0E1629"
+secondaryBackgroundColor = "#151F35"
+textColor = "#CBD5E1"
+linkColor = "#60A5FA"
+borderColor = "#26334D"
+primaryColor = "#3B82F6"

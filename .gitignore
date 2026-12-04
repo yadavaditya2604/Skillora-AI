@@ -21,3 +21,22 @@ reports/
 
 # IDE files
 .vscode/
+
+# Generated audio files
+*.wav
+
+# Voice model files
+*.onnx
+*.onnx.json
+
+# Log files
+*.log
+
+# Temporary test files
+test_voice.py
+# Additional virtual environments
+voice_venv/
+
+
+# Local backup files
+app_backup.py

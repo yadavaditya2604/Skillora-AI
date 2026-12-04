@@ -1,282 +1,112 @@
-from interview_agent import generate_interview_questions, evaluate_answer
 import streamlit as st
-from resume_parser import extract_resume_text
-from database import create_database, save_candidate, save_interview_result
-from evaluation import generate_pdf_report
 
-# Create database when application starts
-create_database()
-# Page configuration
-st.set_page_config(
-    page_title="AI Interview Agent",
-    page_icon="🎯",
-    layout="centered"
+from common import (
+    render_footer,
+    render_support_chatbot,
+    render_top_nav,
+    setup_page,
+)
+from dashboard_page import dashboard_page
+from interview_state import persist_interview_progress, restore_interview_progress
+from question_page_registry import (
+    PRACTICE_URL_PATH,
+    QUESTION_URL_PREFIX,
+    build_question_pages,
 )
 
-# Main heading
-st.title("🎯 AI Interview Agent")
-st.subheader("Your Personal AI-Powered Interview Platform")
 
-st.write(
-    "Register below to begin your interview preparation."
-)
+setup_page()
+restore_interview_progress(st.session_state.get("user"))
 
-st.divider()
+registered_authenticated = bool(st.session_state.get("user"))
 
-# Candidate registration form
-st.header("Candidate Registration")
-
-with st.form("candidate_registration"):
-
-    name = st.text_input("Full Name")
-
-    email = st.text_input("Email Address")
-
-    role = st.selectbox(
-        "Select Job Role",
-        [
-            "Python Developer",
-            "Data Analyst",
-            "Java Developer",
-            "Web Developer",
-            "Machine Learning Engineer",
-            "Other"
-        ]
-    )
-
-    experience = st.selectbox(
-        "Years of Experience",
-        [
-            "Fresher",
-            "Less than 1 year",
-            "1-2 years",
-            "3-5 years",
-            "More than 5 years"
-        ]
-    )
-
-    resume = st.file_uploader(
-        "Upload Your Resume (PDF)",
-        type=["pdf"]
-    )
-
-    submitted = st.form_submit_button(
-        "Register and Continue"
-    )
-
-
-# Process registration
-if submitted:
-
-    if not name.strip() or not email.strip():
-        st.error("Please enter your name and email address.")
-
-    elif "@" not in email or "." not in email:
-        st.error("Please enter a valid email address.")
-
-    elif resume is None:
-        st.error("Please upload your resume in PDF format.")
-
-    else:
-        # Extract resume text
-        resume_text = extract_resume_text(resume)
-
-        # Save candidate information in session
-        st.session_state["candidate"] = {
-            "name": name.strip(),
-            "email": email.strip(),
-            "role": role,
-            "experience": experience,
-            "resume_name": resume.name,
-            "resume_text": resume_text
-        }
-
-        # Save candidate information in database
-        save_candidate(
-            name.strip(),
-            email.strip(),
-            role,
-            experience,
-            resume.name,
-            resume_text
-        )
-
-        st.success("Registration completed successfully!")
-        st.success("Candidate details saved successfully!")
-
-
-# Display registered candidate details
-if "candidate" in st.session_state:
-
-    candidate = st.session_state["candidate"]
-
-    st.divider()
-    st.header("Your Registration Details")
-
-    st.write("**Name:**", candidate["name"])
-    st.write("**Email:**", candidate["email"])
-    st.write("**Job Role:**", candidate["role"])
-    st.write("**Experience:**", candidate["experience"])
-    st.write("**Resume:**", candidate["resume_name"])
-    # Display extracted resume text
-    with st.expander("View Extracted Resume Text"):
-        st.write(candidate["resume_text"])
-
-    st.info(
-        "Your registration is complete. "
-        "The AI interview feature will be added next."
-    )
-    st.divider()
-
-st.header("🤖 AI Interview")
-
-if st.button("Generate My Interview Questions"):
-
-    with st.spinner("AI is preparing your personalized interview..."):
-
-        candidate = st.session_state["candidate"]
-
-        questions = generate_interview_questions(
-            candidate["name"],
-            candidate["role"],
-            candidate["experience"],
-            candidate["resume_text"]
-        )
-
-        st.session_state["interview_questions"] = questions
-
-
-if "interview_questions" in st.session_state:
-
-    questions = [
+if registered_authenticated:
+    interview_questions = [
         line.strip()
-        for line in st.session_state["interview_questions"].split("\n")
+        for line in st.session_state.get("interview_questions", "").splitlines()
         if line.strip()
     ]
+    question_pages = build_question_pages(len(interview_questions))
+    pages = [
+        dashboard_page,
+        st.Page("pages/1_Candidate_Registration.py", title="Profile", icon="👤"),
+        st.Page("pages/2_Interview_Setup.py", title="Interview setup", icon="🤖"),
+        st.Page(
+            "pages/3_Interview_Test.py",
+            title="Interview",
+            icon="📝",
+            visibility="hidden"
+        ),
+        st.Page(
+            "pages/10_Practice_Question.py",
+            title="Practice question",
+            icon=":material/science:",
+            url_path=PRACTICE_URL_PATH,
+            visibility="hidden"
+        ),
+        *question_pages,
+        st.Page("pages/4_Results.py", title="Results", icon="🏆"),
+        st.Page("pages/5_Interview_History.py", title="History", icon="📚"),
+        st.Page("pages/6_Privacy_Policy.py", title="Privacy policy", icon=":material/lock:"),
+        st.Page("pages/7_Cookie_Settings.py", title="Cookie settings", icon=":material/tune:"),
+        st.Page("pages/8_Terms_of_Service.py", title="Terms of service", icon=":material/description:"),
+        st.Page("pages/9_Data_Deletion.py", title="Data deletion", icon=":material/delete:")
+    ]
+else:
+    build_question_pages(0)
+    pages = [
+        st.Page("pages/0_Home.py", title="Home", icon="🏠", default=True),
+        st.Page("pages/0_Login.py", title="Log in", icon="🔐"),
+        st.Page("pages/0_Signup.py", title="Create account", icon="✨"),
+        st.Page("pages/6_Privacy_Policy.py", title="Privacy policy", icon=":material/lock:"),
+        st.Page("pages/7_Cookie_Settings.py", title="Cookie settings", icon=":material/tune:"),
+        st.Page("pages/8_Terms_of_Service.py", title="Terms of service", icon=":material/description:"),
+        st.Page("pages/9_Data_Deletion.py", title="Data deletion", icon=":material/delete:")
+    ]
 
-    if not questions:
-        st.warning("No interview questions were generated.")
+pg = st.navigation(pages, position="hidden")
 
-    else:
-        if "current_question" not in st.session_state:
-            st.session_state["current_question"] = 0
-
-        if "answers" not in st.session_state:
-            st.session_state["answers"] = {}
-
-        if "evaluations" not in st.session_state:
-            st.session_state["evaluations"] = {}
-
-        if "show_evaluation" not in st.session_state:
-            st.session_state["show_evaluation"] = False
-
-        current = st.session_state["current_question"]
-
-        st.divider()
-        st.subheader("🎤 Your AI Interview")
-
-        st.write(f"Question {current + 1} of {len(questions)}")
-        st.progress((current + 1) / len(questions))
-
-        st.markdown(f"### {questions[current]}")
-
-        if not st.session_state["show_evaluation"]:
-
-            answer = st.text_area(
-                "Type your answer here:",
-                key=f"answer_{current}"
-            )
-
-            if st.button("Submit Answer"):
-
-                if answer.strip():
-
-                    st.session_state["answers"][current] = answer
-
-                    with st.spinner("AI is evaluating your answer..."):
-
-                        evaluation = evaluate_answer(
-                            questions[current],
-                            answer,
-                            st.session_state["candidate"]["role"],
-                            st.session_state["candidate"]["experience"]
-                        )
-
-                    st.session_state["evaluations"][current] = evaluation
-                    st.session_state["show_evaluation"] = True
-                    save_interview_result(
-                        st.session_state["candidate"]["email"],
-                        questions[current],
-                        answer,
-                        evaluation
-                    )
-
-                    st.rerun()
-
-                else:
-                    st.warning("Please enter your answer before continuing.")
-
-        else:
-
-            st.subheader("🤖 AI Answer Evaluation")
-
-            st.markdown(
-                st.session_state["evaluations"][current]
-            )
-
-            if current < len(questions) - 1:
-
-                if st.button("Next Question"):
-
-                    st.session_state["current_question"] += 1
-                    st.session_state["show_evaluation"] = False
-                    st.rerun()
-
-            else:
-                st.success("You have completed all interview questions!")
-                st.balloons()
-
+# Stop an open microphone cleanly if the user leaves interview audio pages.
+current_page_path = getattr(pg, "url_path", "")
+normalized_page_path = current_page_path.strip("/").casefold()
+is_interview_page = (
+    normalized_page_path == "interview"
+    or normalized_page_path.startswith(QUESTION_URL_PREFIX)
+    or normalized_page_path == PRACTICE_URL_PATH
+)
+active_recording = st.session_state.get("active_recording")
 if (
-    "interview_questions" in st.session_state
-    and st.session_state.get("show_evaluation", False)
-    and st.session_state["current_question"] == len([
-        line.strip()
-        for line in st.session_state["interview_questions"].split("\n")
-        if line.strip()
-    ]) - 1
+    active_recording is not None
+    and not (
+        normalized_page_path.startswith(QUESTION_URL_PREFIX)
+        or normalized_page_path == PRACTICE_URL_PATH
+    )
 ):
+    try:
+        from voice_handler import stop_recording
 
-    if st.button("Generate Interview Report"):
-
-        results = []
-
-        for index, question in enumerate([
-            line.strip()
-            for line in st.session_state["interview_questions"].split("\n")
-            if line.strip()
-        ]):
-
-            if index in st.session_state["answers"]:
-                results.append({
-                    "question": question,
-                    "answer": st.session_state["answers"][index],
-                    "evaluation": st.session_state["evaluations"][index]
-                })
-
-        report_path = "reports/interview_report.pdf"
-
-        generate_pdf_report(
-            st.session_state["candidate"],
-            results,
-            report_path
-        )
-
-        with open(report_path, "rb") as pdf_file:
-            st.download_button(
-                label="Download PDF Report",
-                data=pdf_file,
-                file_name="AI_Interview_Report.pdf",
-                mime="application/pdf"
+        transcription = stop_recording(active_recording)
+        if transcription and not transcription.startswith("ERROR:"):
+            context = st.session_state.get("active_recording_context")
+            pending_key = (
+                "practice_pending_transcription"
+                if context == "practice"
+                else "pending_transcription"
             )
+            st.session_state[pending_key] = transcription
+    except Exception:
+        pass
+    st.session_state["active_recording"] = None
+    st.session_state.pop("active_recording_context", None)
+    persist_interview_progress()
 
-
+render_top_nav(dashboard_page)
+try:
+    pg.run()
+finally:
+    if not is_interview_page:
+        render_footer(
+            dashboard_page,
+            authenticated=registered_authenticated
+        )
+        render_support_chatbot()
