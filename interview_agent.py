@@ -8,10 +8,27 @@ from google import genai
 
 from profession_catalog import infer_profession_category
 
-# Load API key from .env file
+# Load local development variables; Streamlit Cloud secrets are read as a fallback.
 load_dotenv()
 
-API_KEY = os.getenv("GEMINI_API_KEY")
+
+def _load_api_key():
+    api_key = os.getenv("GEMINI_API_KEY")
+    if api_key and api_key.strip():
+        return api_key.strip()
+
+    try:
+        import streamlit as st
+
+        api_key = st.secrets.get("GEMINI_API_KEY")
+    except Exception:
+        # Streamlit secrets are optional during local development.
+        return None
+
+    return api_key.strip() if isinstance(api_key, str) and api_key.strip() else None
+
+
+API_KEY = _load_api_key()
 
 # Select the Gemini model
 MODEL = "gemini-3.5-flash-lite"
@@ -105,7 +122,10 @@ def _call_gemini_with_retry(
 ):
     """Call Gemini with bounded exponential backoff on transient 503/429 errors."""
     if not API_KEY:
-        return None, "ERROR: Gemini API key is missing. Please configure your .env file."
+        return None, (
+            "ERROR: Gemini API key is not configured. Set GEMINI_API_KEY in your local "
+            ".env file or Streamlit Community Cloud secrets."
+        )
 
     attempts = max(1, int(max_attempts))
     client = genai.Client(api_key=API_KEY)
