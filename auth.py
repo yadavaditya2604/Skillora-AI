@@ -1,10 +1,12 @@
 import hashlib
 import hmac
 import secrets
-import sqlite3
 import time
 
-from database import get_connection
+from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
+
+from database import get_engine
 
 
 _SCRYPT_N = 2**14
@@ -20,36 +22,44 @@ def _hash_password(password, salt):
         n=_SCRYPT_N,
         r=_SCRYPT_R,
         p=_SCRYPT_P,
-        dklen=64
+        dklen=64,
     ).hex()
 
 
 def create_user(full_name, email, password):
     salt = secrets.token_hex(16)
     password_hash = _hash_password(password, salt)
-    connection = get_connection()
+    engine = get_engine()
     try:
-        connection.execute(
-            "INSERT INTO user_accounts (email, full_name, salt, password_hash) VALUES (?, ?, ?, ?)",
-            (email.strip().lower(), full_name.strip(), salt, password_hash)
-        )
-        connection.commit()
+        with engine.begin() as conn:
+            conn.execute(
+                text("""
+                    INSERT INTO user_accounts (email, full_name, salt, password_hash)
+                    VALUES (:email, :full_name, :salt, :password_hash)
+                """),
+                {
+                    "email": email.strip().lower(),
+                    "full_name": full_name.strip(),
+                    "salt": salt,
+                    "password_hash": password_hash,
+                },
+            )
         return True
-    except sqlite3.IntegrityError:
+    except IntegrityError:
         return False
-    finally:
-        connection.close()
 
 
 def authenticate_user(email, password):
-    connection = get_connection()
-    try:
-        row = connection.execute(
-            "SELECT full_name, salt, password_hash FROM user_accounts WHERE email = ?",
-            (email.strip().lower(),)
+    engine = get_engine()
+    with engine.connect() as conn:
+        row = conn.execute(
+            text("""
+                SELECT full_name, salt, password_hash
+                FROM user_accounts
+                WHERE email = :email
+            """),
+            {"email": email.strip().lower()},
         ).fetchone()
-    finally:
-        connection.close()
 
     if not row:
         return None
@@ -65,15 +75,19 @@ def create_login_session(email):
     token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
     expires_at = int(time.time()) + _LOGIN_SESSION_SECONDS
 
-    connection = get_connection()
-    try:
-        connection.execute(
-            "INSERT INTO login_sessions (token_hash, email, expires_at) VALUES (?, ?, ?)",
-            (token_hash, email.strip().lower(), expires_at)
+    engine = get_engine()
+    with engine.begin() as conn:
+        conn.execute(
+            text("""
+                INSERT INTO login_sessions (token_hash, email, expires_at)
+                VALUES (:token_hash, :email, :expires_at)
+            """),
+            {
+                "token_hash": token_hash,
+                "email": email.strip().lower(),
+                "expires_at": expires_at,
+            },
         )
-        connection.commit()
-    finally:
-        connection.close()
 
     return token
 
@@ -83,21 +97,19 @@ def get_user_from_login_session(token):
         return None
 
     token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
-    connection = get_connection()
-    try:
-        row = connection.execute(
-            """
-            SELECT u.full_name, u.email
-            FROM login_sessions AS s
-            JOIN user_accounts AS u ON u.email = s.email
-            WHERE s.token_hash = ?
-              AND s.revoked_at IS NULL
-              AND s.expires_at > ?
-            """,
-            (token_hash, int(time.time()))
+    engine = get_engine()
+    with engine.connect() as conn:
+        row = conn.execute(
+            text("""
+                SELECT u.full_name, u.email
+                FROM login_sessions AS s
+                JOIN user_accounts AS u ON u.email = s.email
+                WHERE s.token_hash = :token_hash
+                  AND s.revoked_at IS NULL
+                  AND s.expires_at > :now_ts
+            """),
+            {"token_hash": token_hash, "now_ts": int(time.time())},
         ).fetchone()
-    finally:
-        connection.close()
 
     if row:
         return {"name": row[0], "email": row[1]}
@@ -109,13 +121,14 @@ def revoke_login_session(token):
         return
 
     token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
-    connection = get_connection()
-    try:
-        connection.execute(
-            "UPDATE login_sessions SET revoked_at = CURRENT_TIMESTAMP "
-            "WHERE token_hash = ? AND revoked_at IS NULL",
-            (token_hash,)
+    engine = get_engine()
+    with engine.begin() as conn:
+        conn.execute(
+            text("""
+                UPDATE login_sessions
+                SET revoked_at = CURRENT_TIMESTAMP
+                WHERE token_hash = :token_hash
+                  AND revoked_at IS NULL
+            """),
+            {"token_hash": token_hash},
         )
-        connection.commit()
-    finally:
-        connection.close()

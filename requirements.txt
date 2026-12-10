@@ -1,10 +1,12 @@
-
-streamlit
-google-genai
-python-dotenv
-pypdf
-pandas
-plotly
-reportlab
-pyttsx3
-SpeechRecognition
+streamlit>=1.57.0
+google-genai>=1.0.0
+python-dotenv>=1.0.0
+SQLAlchemy>=2.0.0
+alembic>=1.13.0
+psycopg[binary]>=3.2.0
+pypdf>=5.0.0
+reportlab>=4.0.0
+SpeechRecognition>=3.10.0
+piper-tts>=1.2.0
+onnxruntime>=1.18.0
+PyAudio>=0.2.14; sys_platform == "win32"

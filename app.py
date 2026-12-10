@@ -7,7 +7,11 @@ from common import (
     setup_page,
 )
 from dashboard_page import dashboard_page
-from interview_state import persist_interview_progress, restore_interview_progress
+from interview_state import (
+    pause_question_timer,
+    persist_interview_progress,
+    restore_interview_progress,
+)
 from question_page_registry import (
     PRACTICE_URL_PATH,
     QUESTION_URL_PREFIX,
@@ -35,6 +39,7 @@ if registered_authenticated:
             "pages/3_Interview_Test.py",
             title="Interview",
             icon="📝",
+            url_path="interview",
             visibility="hidden"
         ),
         st.Page(
@@ -47,10 +52,13 @@ if registered_authenticated:
         *question_pages,
         st.Page("pages/4_Results.py", title="Results", icon="🏆"),
         st.Page("pages/5_Interview_History.py", title="History", icon="📚"),
-        st.Page("pages/6_Privacy_Policy.py", title="Privacy policy", icon=":material/lock:"),
-        st.Page("pages/7_Cookie_Settings.py", title="Cookie settings", icon=":material/tune:"),
-        st.Page("pages/8_Terms_of_Service.py", title="Terms of service", icon=":material/description:"),
-        st.Page("pages/9_Data_Deletion.py", title="Data deletion", icon=":material/delete:")
+        st.Page("pages/6_Privacy_Policy.py", title="Privacy Policy", icon=":material/lock:"),
+        st.Page("pages/8_Terms_of_Service.py", title="Terms & Conditions", icon=":material/description:"),
+        st.Page("pages/11_Cookie_Policy.py", title="Cookie Policy", icon=":material/cookie:"),
+        st.Page("pages/7_Cookie_Settings.py", title="Cookie Settings", icon=":material/tune:"),
+        st.Page("pages/9_Data_Deletion.py", title="Data Rights", icon=":material/shield_person:"),
+        st.Page("pages/12_Help_Support.py", title="Help & Support", icon=":material/help:"),
+        st.Page("pages/13_Legal_Policies.py", title="Legal & Policies", icon=":material/gavel:")
     ]
 else:
     build_question_pages(0)
@@ -58,10 +66,13 @@ else:
         st.Page("pages/0_Home.py", title="Home", icon="🏠", default=True),
         st.Page("pages/0_Login.py", title="Log in", icon="🔐"),
         st.Page("pages/0_Signup.py", title="Create account", icon="✨"),
-        st.Page("pages/6_Privacy_Policy.py", title="Privacy policy", icon=":material/lock:"),
-        st.Page("pages/7_Cookie_Settings.py", title="Cookie settings", icon=":material/tune:"),
-        st.Page("pages/8_Terms_of_Service.py", title="Terms of service", icon=":material/description:"),
-        st.Page("pages/9_Data_Deletion.py", title="Data deletion", icon=":material/delete:")
+        st.Page("pages/6_Privacy_Policy.py", title="Privacy Policy", icon=":material/lock:"),
+        st.Page("pages/8_Terms_of_Service.py", title="Terms & Conditions", icon=":material/description:"),
+        st.Page("pages/11_Cookie_Policy.py", title="Cookie Policy", icon=":material/cookie:"),
+        st.Page("pages/7_Cookie_Settings.py", title="Cookie Settings", icon=":material/tune:"),
+        st.Page("pages/9_Data_Deletion.py", title="Data Rights", icon=":material/shield_person:"),
+        st.Page("pages/12_Help_Support.py", title="Help & Support", icon=":material/help:"),
+        st.Page("pages/13_Legal_Policies.py", title="Legal & Policies", icon=":material/gavel:")
     ]
 
 pg = st.navigation(pages, position="hidden")
@@ -100,7 +111,20 @@ if (
     st.session_state.pop("active_recording_context", None)
     persist_interview_progress()
 
-render_top_nav(dashboard_page)
+if not is_interview_page:
+    audio_changed = False
+    if st.session_state.get("question_audio_index") is not None:
+        from voice_handler import stop_speaking
+
+        stop_speaking()
+        st.session_state["question_audio_index"] = None
+        st.session_state["question_playback_id"] = None
+        st.session_state["question_audio_ends_at"] = None
+        audio_changed = True
+    timer_paused = pause_question_timer()
+    if audio_changed or timer_paused:
+        persist_interview_progress()
+    render_top_nav(dashboard_page, current_path=normalized_page_path)
 try:
     pg.run()
 finally:

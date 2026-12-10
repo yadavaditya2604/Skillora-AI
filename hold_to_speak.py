@@ -13,7 +13,7 @@ _HOLD_TO_SPEAK = st.components.v2.component(
     </button>
     """,
     css="""
-    :host { display: block; width: 100%; font-family: inherit; }
+    :host { display: block; width: 100%; font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     button {
       align-items: center;
       background: linear-gradient(135deg, #2459A6, #3479D9);
@@ -24,7 +24,7 @@ _HOLD_TO_SPEAK = st.components.v2.component(
       color: #f8fafc;
       cursor: pointer;
       display: flex;
-      font-family: inherit;
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       font-size: 14px;
       font-weight: 600;
       line-height: 1.2;
@@ -78,17 +78,41 @@ _HOLD_TO_SPEAK = st.components.v2.component(
       const controller = parentElement.__skilloraHoldController ?? {
         capture: initialCapture,
         recognition: null,
+        committedTranscript: "",
         transcript: initialCapture.transcript ?? "",
         error: initialCapture.error ?? "",
+        captureId: initialCapture.captureId ?? "",
         pointerId: null,
         manuallyStopped: false,
         cleanupListeners: null,
       };
       parentElement.__skilloraHoldController = controller;
-      controller.capture = initialCapture;
-      controller.transcript = initialCapture.transcript ?? "";
-      controller.error = initialCapture.error ?? "";
-      controller.captureId = initialCapture.captureId ?? "";
+
+      const isActiveInBrowser = Boolean(
+        controller.recognition
+        || controller.capture?.holding
+        || controller.capture?.finished === false
+      );
+      const isResetFromPython = (
+        !initialCapture.holding
+        && initialCapture.finished !== false
+        && !initialCapture.captureId
+        && !initialCapture.transcript
+        && !initialCapture.error
+      );
+      const isNewServerCapture = (
+        Boolean(initialCapture.captureId)
+        && initialCapture.captureId !== controller.captureId
+        && (Boolean(initialCapture.transcript) || Boolean(initialCapture.error))
+      );
+
+      if (!isActiveInBrowser && (isResetFromPython || isNewServerCapture)) {
+        controller.capture = initialCapture;
+        controller.committedTranscript = "";
+        controller.transcript = initialCapture.transcript ?? "";
+        controller.error = initialCapture.error ?? "";
+        controller.captureId = initialCapture.captureId ?? "";
+      }
       controller.emit = (capture) => {
         controller.capture = capture;
         setStateValue("capture", capture);
@@ -134,7 +158,14 @@ _HOLD_TO_SPEAK = st.components.v2.component(
             const item = event.results[index];
             if (item.isFinal) finalParts.push(item[0].transcript.trim());
           }
-          controller.transcript = finalParts.filter(Boolean).join(" ").trim();
+          const sessionFinal = finalParts.filter(Boolean).join(" ").trim();
+          const combined = [controller.committedTranscript, sessionFinal]
+            .filter(Boolean)
+            .join(" ")
+            .trim();
+          if (combined) {
+            controller.transcript = combined;
+          }
         };
         recognition.onerror = (event) => {
           if (event.error === "aborted" || event.error === "no-speech") return;
@@ -153,6 +184,7 @@ _HOLD_TO_SPEAK = st.components.v2.component(
         recognition.onend = () => {
           if (controller.recognition !== recognition) return;
           if (controller.capture.holding && !controller.manuallyStopped && !controller.error) {
+            controller.committedTranscript = controller.transcript;
             try {
               recognition.start();
               return;
@@ -186,6 +218,7 @@ _HOLD_TO_SPEAK = st.components.v2.component(
         if (button.disabled || controller.capture.holding || controller.capture.finished === false) return;
         if (event.button !== undefined && event.button !== 0) return;
         event.preventDefault();
+        controller.committedTranscript = "";
         controller.transcript = "";
         controller.error = "";
         controller.captureId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;

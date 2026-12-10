@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="sk-icon-top" x1="14" y1="14" x2="48" y2="34" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#38BDF8"/>
+      <stop offset="1" stop-color="#2563EB"/>
+    </linearGradient>
+    <linearGradient id="sk-icon-bot" x1="14" y1="30" x2="48" y2="50" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#3B82F6"/>
+      <stop offset="1" stop-color="#7C3AED"/>
+    </linearGradient>
+  </defs>
+  <path d="M45 18.5H26.5C20.9 18.5 16.5 22.1 16.5 26.8C16.5 31.4 21 34 27 34H37" stroke="url(#sk-icon-top)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M19 45.5H37.5C43.1 45.5 47.5 41.9 47.5 37.2C47.5 32.6 43 30 37 30H27" stroke="url(#sk-icon-bot)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="17.5" y="36.8" width="4.5" height="9" rx="2.25" fill="#22D3EE"/>
+  <path d="M47 10L48.9 15.1L54 17L48.9 18.9L47 24L45.1 18.9L40 17L45.1 15.1L47 10Z" fill="#38BDF8"/>
+</svg>

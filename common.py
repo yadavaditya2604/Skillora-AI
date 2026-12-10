@@ -6,6 +6,7 @@ import streamlit as st
 from auth import get_user_from_login_session, revoke_login_session
 from database import create_database, save_contact_message
 from question_page_registry import get_question_page
+from skillora_styles import SKILLORA_GLOBAL_CSS
 
 
 _AUTH_COOKIE_NAME = "skillora_login"
@@ -77,7 +78,7 @@ def _restore_login():
 def setup_page():
     st.set_page_config(
         page_title="Skillora AI",
-        page_icon="assets/skillora-mark.svg",
+        page_icon="assets/skillora-favicon.svg",
         layout="wide",
         initial_sidebar_state="collapsed"
     )
@@ -85,372 +86,7 @@ def setup_page():
     create_database()
     _restore_login()
 
-    st.html("""
-    <style>
-    .st-key-skillora_nav {
-        position: fixed;
-        top: 4.5rem;
-        left: 0;
-        right: 0;
-        translate: 0 0;
-        width: auto;
-        max-width: none;
-        box-sizing: border-box;
-        z-index: 1000;
-        padding: 0.35rem clamp(0.75rem, 2.5vw, 2rem);
-        background: rgba(11, 16, 32, 0.96);
-        backdrop-filter: blur(12px);
-        box-shadow: 0 10px 28px rgba(2, 8, 23, 0.24);
-    }
-
-    .st-key-skillora_footer {
-        margin: 3.5rem auto 1.25rem;
-        padding: 1.5rem 1.5rem 1rem;
-        background: linear-gradient(135deg, #0E172B, #111F38);
-        border: 1px solid #263B5B;
-        border-radius: 18px;
-        box-shadow: 0 14px 34px rgba(2, 8, 23, .18);
-    }
-
-    .st-key-skillora_chatbot {
-        position: fixed !important;
-        right: 1.25rem;
-        bottom: 1.1rem;
-        z-index: 1200;
-        width: min(24rem, calc(100vw - 2rem));
-        display: flex;
-        flex-direction: column;
-        align-items: flex-end;
-    }
-
-    .st-key-skillora_chat_panel {
-        width: 100%;
-        max-height: min(68vh, 36rem);
-        overflow-y: auto;
-        background: linear-gradient(145deg, #101A2E, #14223B);
-        border: 1px solid #344B6B;
-        box-shadow: 0 18px 48px rgba(0, 0, 0, .42);
-    }
-
-    .st-key-skillora_chatbot button {
-        box-shadow: 0 8px 24px rgba(37, 99, 235, .28);
-    }
-
-    .st-key-skillora_support_chat_toggle {
-        width: fit-content;
-        align-self: flex-end;
-    }
-
-    .st-key-skillora_support_chat_toggle button {
-        width: 3.4rem;
-        height: 3.4rem;
-        min-height: 3.4rem;
-        padding: 0 !important;
-        border-radius: 50% !important;
-        justify-content: center;
-    }
-
-    .st-key-skillora_support_chat_toggle button p {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        padding: 0;
-        margin: -1px;
-        overflow: hidden;
-        clip: rect(0, 0, 0, 0);
-        white-space: nowrap;
-        border: 0;
-    }
-
-    .st-key-skillora_support_chat_toggle button [data-testid="stIconMaterial"] {
-        font-size: 1.5rem !important;
-    }
-
-    @media (max-width: 640px) {
-        .st-key-skillora_chatbot {
-            right: .65rem;
-            bottom: .65rem;
-            width: calc(100vw - 1.3rem);
-        }
-    }
-
-    .st-key-skillora_footer p {
-        margin-bottom: .35rem;
-    }
-
-    .st-key-skillora_footer a {
-        color: #93C5FD !important;
-    }
-
-    .st-key-skillora_footer .skillora-social-link {
-        display: inline-block;
-        color: #C7D7EE !important;
-        font-weight: 600;
-        text-decoration: none !important;
-        transition: color 160ms ease, transform 160ms ease;
-    }
-
-    .st-key-skillora_footer .skillora-social-link:hover {
-        color: #FFFFFF !important;
-        transform: translateX(3px);
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-        .st-key-skillora_footer .skillora-social-link { transition: none; }
-    }
-
-    .st-key-skillora_footer [data-testid="stCaptionContainer"] {
-        color: #9FB1CA;
-    }
-
-    .st-key-skillora_brand p {
-        font-size: 1.08rem;
-        margin: 0;
-    }
-
-    @keyframes skillora-rise-in {
-        from { opacity: 0; transform: translateY(12px); }
-        to { opacity: 1; transform: translateY(0); }
-    }
-    @media (prefers-reduced-motion: no-preference) {
-        .st-key-skillora_nav,
-        .st-key-home_hero,
-        .st-key-home_preview,
-        .st-key-home_registration_count,
-        .st-key-home_step_profile,
-        .st-key-home_step_practice,
-        .st-key-home_step_feedback,
-        .st-key-home_cta,
-        .st-key-dashboard_hero,
-        .st-key-dashboard_action_profile,
-        .st-key-dashboard_action_setup,
-        .st-key-dashboard_action_practice,
-        .st-key-dashboard_action_results,
-        .st-key-login_intro,
-        .st-key-login_form_card,
-        .st-key-signup_intro,
-        .st-key-signup_form_card,
-        .st-key-candidate_intro,
-        .st-key-interview_setup_intro,
-        .st-key-interview_question_card,
-        .st-key-results_summary,
-        .st-key-history_session_1,
-        .st-key-history_session_2,
-        .st-key-history_session_3,
-        .st-key-history_session_4,
-        .st-key-history_session_5,
-        .st-key-history_session_6,
-        .st-key-history_session_7,
-        .st-key-history_session_8,
-        .st-key-history_session_9,
-        .st-key-history_session_10 {
-            animation: skillora-rise-in 480ms cubic-bezier(.2,.75,.25,1) both;
-        }
-
-        .st-key-skillora_nav,
-        .st-key-home_preview,
-        .st-key-home_registration_count,
-        .st-key-home_step_profile,
-        .st-key-home_step_practice,
-        .st-key-home_step_feedback,
-        .st-key-home_cta,
-        .st-key-dashboard_hero,
-        .st-key-dashboard_action_profile,
-        .st-key-dashboard_action_setup,
-        .st-key-dashboard_action_practice,
-        .st-key-dashboard_action_results,
-        .st-key-login_form_card,
-        .st-key-signup_form_card,
-        .st-key-candidate_intro,
-        .st-key-interview_setup_intro,
-        .st-key-interview_question_card,
-        .st-key-results_summary,
-        .st-key-history_session_1,
-        .st-key-history_session_2,
-        .st-key-history_session_3,
-        .st-key-history_session_4,
-        .st-key-history_session_5,
-        .st-key-history_session_6,
-        .st-key-history_session_7,
-        .st-key-history_session_8,
-        .st-key-history_session_9,
-        .st-key-history_session_10 {
-            transition: transform 190ms ease, box-shadow 190ms ease, outline-color 190ms ease;
-        }
-
-        .st-key-home_preview:hover,
-        .st-key-home_registration_count:hover,
-        .st-key-home_step_profile:hover,
-        .st-key-home_step_practice:hover,
-        .st-key-home_step_feedback:hover,
-        .st-key-home_cta:hover,
-        .st-key-dashboard_action_profile:hover,
-        .st-key-dashboard_action_setup:hover,
-        .st-key-dashboard_action_practice:hover,
-        .st-key-dashboard_action_results:hover,
-        .st-key-dashboard_hero:hover,
-        .st-key-login_intro:hover,
-        .st-key-login_form_card:hover,
-        .st-key-signup_intro:hover,
-        .st-key-signup_form_card:hover,
-        .st-key-candidate_intro:hover,
-        .st-key-interview_setup_intro:hover,
-        .st-key-interview_question_card:hover,
-        .st-key-results_summary:hover,
-        .st-key-history_session_1:hover,
-        .st-key-history_session_2:hover,
-        .st-key-history_session_3:hover,
-        .st-key-history_session_4:hover,
-        .st-key-history_session_5:hover,
-        .st-key-history_session_6:hover,
-        .st-key-history_session_7:hover,
-        .st-key-history_session_8:hover,
-        .st-key-history_session_9:hover,
-        .st-key-history_session_10:hover {
-            transform: translateY(-4px);
-            outline: 1px solid rgba(96, 165, 250, .42);
-            box-shadow: 0 16px 36px rgba(18, 39, 82, .35);
-        }
-
-        .st-key-skillora_brand img {
-            transition: transform 180ms ease, filter 180ms ease;
-        }
-        .st-key-skillora_brand:hover img {
-            transform: rotate(-5deg) scale(1.06);
-            filter: drop-shadow(0 4px 9px rgba(59, 130, 246, .42));
-        }
-
-        .st-key-skillora_nav button,
-        .st-key-skillora_nav a,
-        .st-key-home_hero button,
-        .st-key-home_hero a,
-        .st-key-home_cta button,
-        .st-key-login_form_card button,
-        .st-key-signup_form_card button,
-        .st-key-dashboard_action_profile button,
-        .st-key-dashboard_action_setup button,
-        .st-key-dashboard_action_practice button,
-        .st-key-dashboard_action_results button,
-        button,
-        a {
-            transition: transform 170ms ease, box-shadow 170ms ease;
-        }
-
-        .st-key-skillora_nav button:hover,
-        .st-key-skillora_nav a:hover,
-        .st-key-home_hero button:hover,
-        .st-key-home_hero a:hover,
-        .st-key-home_cta button:hover,
-        .st-key-login_form_card button:hover,
-        .st-key-signup_form_card button:hover,
-        .st-key-dashboard_action_profile button:hover,
-        .st-key-dashboard_action_setup button:hover,
-        .st-key-dashboard_action_practice button:hover,
-        .st-key-dashboard_action_results button:hover,
-        button:hover,
-        a:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 8px 20px rgba(59, 130, 246, .28);
-        }
-
-        /* Keep app actions distinct from the navy page and card surfaces. */
-        main button:not([aria-haspopup]):not([role="tab"]):not([aria-label="Show password"]):not([aria-label^="Help for"]) {
-            background: linear-gradient(135deg, #2459A6, #3479D9) !important;
-            border: 1px solid #5B91DF !important;
-            color: #F8FAFC !important;
-            box-shadow: 0 4px 14px rgba(37, 99, 235, .2);
-        }
-
-        main [class*="st-key-recording_toggle_"] button {
-            box-sizing: border-box !important;
-            height: 48px !important;
-            min-height: 48px !important;
-            padding: 10px 14px !important;
-            border-radius: 12px !important;
-            font-size: 14px !important;
-            font-weight: 600 !important;
-            line-height: 1.2 !important;
-        }
-
-        main button:not([aria-haspopup]):not([role="tab"]):not([aria-label="Show password"]):not([aria-label^="Help for"]):hover {
-            background: linear-gradient(135deg, #2D69BD, #4B8DF0) !important;
-            border-color: #91B9F2 !important;
-            box-shadow: 0 8px 22px rgba(59, 130, 246, .34) !important;
-        }
-
-        main button:focus-visible {
-            outline: 3px solid rgba(96, 165, 250, .58) !important;
-            outline-offset: 2px;
-        }
-
-        main button[aria-label="Show password"] {
-            background: transparent !important;
-            border: 0 !important;
-            box-shadow: none !important;
-            color: #B8CCE5 !important;
-            transform: none !important;
-        }
-
-        main button[aria-label="Show password"]:hover {
-            background: #294566 !important;
-            box-shadow: none !important;
-        }
-
-        main button[aria-label^="Help for"] {
-            background: transparent !important;
-            border: 0 !important;
-            box-shadow: none !important;
-            color: #A8BDD8 !important;
-            transform: none !important;
-        }
-
-        main button[aria-label^="Help for"]:hover {
-            background: #294566 !important;
-            box-shadow: none !important;
-        }
-
-        main input[type="text"],
-        main input[type="email"],
-        main input[type="password"],
-        main input[type="number"],
-        main input[type="search"],
-        main textarea {
-            background-color: #172943 !important;
-            border: 1px solid #426188 !important;
-            border-radius: 12px !important;
-            color: #F4F8FF !important;
-            caret-color: #93C5FD;
-            transition: background-color 160ms ease, border-color 160ms ease,
-                box-shadow 160ms ease;
-        }
-
-        main input[type="text"]::placeholder,
-        main input[type="email"]::placeholder,
-        main input[type="password"]::placeholder,
-        main input[type="number"]::placeholder,
-        main input[type="search"]::placeholder,
-        main textarea::placeholder {
-            color: #A8BDD8 !important;
-            opacity: 1;
-        }
-
-        main input[type="text"]:focus,
-        main input[type="email"]:focus,
-        main input[type="password"]:focus,
-        main input[type="number"]:focus,
-        main input[type="search"]:focus,
-        main textarea:focus {
-            background-color: #1B3150 !important;
-            border-color: #75ACF5 !important;
-            box-shadow: 0 0 0 3px rgba(59, 130, 246, .2) !important;
-        }
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-        .st-key-skillora_brand img { transition: none; }
-    }
-    </style>
-    """)
+    st.html(SKILLORA_GLOBAL_CSS)
 
 
 def sign_out():
@@ -465,6 +101,8 @@ def sign_out():
 
 
 def _get_interview_entry_page():
+    if st.session_state.get("interview_session_completed", False):
+        return "pages/2_Interview_Setup.py"
     if (
         st.session_state.get("interview_questions")
         and not st.session_state.get("practice_completed", False)
@@ -475,13 +113,236 @@ def _get_interview_entry_page():
     ) or "pages/3_Interview_Test.py"
 
 
-def render_top_nav(dashboard_page):
+def _stop_active_interview_media():
+    """Stop Piper TTS playback and active PyAudio recording, returning any transcription."""
+    if st.session_state.get("question_audio_index") is not None:
+        from voice_handler import stop_speaking
+
+        stop_speaking()
+        st.session_state["question_audio_index"] = None
+        st.session_state["question_playback_id"] = None
+        st.session_state["question_audio_ends_at"] = None
+
+    captured_text = ""
+    active_recording = st.session_state.get("active_recording")
+    if active_recording is not None:
+        try:
+            from voice_handler import stop_recording
+
+            transcription = stop_recording(active_recording)
+            if transcription and not transcription.startswith("ERROR:"):
+                captured_text = transcription.strip()
+                context = st.session_state.get("active_recording_context")
+                pending_key = (
+                    "practice_pending_transcription"
+                    if context == "practice"
+                    else "pending_transcription"
+                )
+                st.session_state[pending_key] = captured_text
+        except Exception:
+            pass
+        st.session_state["active_recording"] = None
+        st.session_state.pop("active_recording_context", None)
+
+    return captured_text
+
+
+def finish_active_interview(
+    *,
+    current_index=None,
+    current_question="",
+    answer_key=None,
+    evaluate_draft=True,
+):
+    """Stop media, pause timer, optionally evaluate an unsubmitted draft, and finish."""
+    from database import complete_interview_session, save_interview_result
+    from interview_agent import evaluate_answer, is_ai_error
+    from interview_state import pause_question_timer, persist_interview_progress
+
+    captured_text = _stop_active_interview_media()
+    pause_question_timer()
+    st.session_state["question_timer_started_at"] = None
+
+    if answer_key and captured_text:
+        existing = (st.session_state.get(answer_key) or "").rstrip()
+        st.session_state[answer_key] = (
+            f"{existing}\n{captured_text}" if existing else captured_text
+        )
+        st.session_state.pop("pending_transcription", None)
+
+    st.session_state.setdefault("answers", {})
+    st.session_state.setdefault("evaluations", {})
+
+    candidate = st.session_state.get("candidate") or {}
+    if (
+        evaluate_draft
+        and current_index is not None
+        and current_index not in st.session_state["answers"]
+        and answer_key
+    ):
+        draft = (st.session_state.get(answer_key) or "").strip()
+        if draft and current_question:
+            with st.spinner("Evaluating your current response before finishing..."):
+                evaluation = evaluate_answer(
+                    current_question,
+                    draft,
+                    candidate.get("role", ""),
+                    candidate.get("experience", ""),
+                    profession_category=candidate.get("profession_category"),
+                )
+            if is_ai_error(evaluation):
+                return evaluation
+            st.session_state["answers"][current_index] = draft
+            st.session_state["evaluations"][current_index] = evaluation
+            save_interview_result(
+                candidate.get("email", ""),
+                current_question,
+                draft,
+                evaluation,
+                st.session_state.get("interview_session_id"),
+            )
+
+    session_id = st.session_state.get("interview_session_id")
+    if session_id is not None:
+        complete_interview_session(session_id)
+
+    st.session_state["interview_session_completed"] = True
+    st.session_state["final_interview_analysis"] = ""
+    st.session_state.pop("_final_interview_analysis_attempted", None)
+    st.session_state.pop("final_interview_analysis_error", None)
+    persist_interview_progress()
+    return None
+
+
+def render_interview_exit_button(
+    key,
+    *,
+    show_finish=False,
+    current_index=None,
+    current_question="",
+    answer_key=None,
+    answered_count=0,
+    total_questions=0,
+):
+    """Render distinct Exit Interview (save & pause) and optional Finish Interview controls."""
+    confirm_key = f"confirm_finish_{key}"
+    draft_error_key = f"finish_draft_error_{key}"
+
+    with st.container(horizontal=True, vertical_alignment="center", gap="small"):
+        st.space("stretch")
+        exit_clicked = st.button(
+            "Exit interview",
+            icon=":material/logout:",
+            type="secondary",
+            help="Save your progress, pause the timer, and return to the dashboard to continue later.",
+            key=f"exit_interview_{key}"
+        )
+        finish_clicked = False
+        if show_finish:
+            finish_clicked = st.button(
+                "Finish interview",
+                icon=":material/flag:",
+                type="secondary",
+                help="End the interview now and view your final evaluation for answered questions.",
+                key=f"finish_interview_early_{key}"
+            )
+
+    if exit_clicked:
+        from dashboard_page import dashboard_page
+        from interview_state import pause_question_timer, persist_interview_progress
+
+        _stop_active_interview_media()
+        pause_question_timer()
+        st.session_state.pop(confirm_key, None)
+        st.session_state.pop(draft_error_key, None)
+        persist_interview_progress()
+        st.switch_page(dashboard_page)
+
+    if finish_clicked:
+        st.session_state[confirm_key] = True
+        st.session_state.pop(draft_error_key, None)
+
+    if show_finish and st.session_state.get(confirm_key):
+        unanswered = max(0, int(total_questions) - int(answered_count))
+        with st.container(border=True, key=f"finish_confirm_card_{key}"):
+            st.warning(
+                f"Finish this interview now? You have **{answered_count} of {total_questions}** "
+                f"submitted answers ({unanswered} remaining). Unanswered questions will be skipped "
+                "and you will go directly to your final AI evaluation."
+            )
+            draft_err = st.session_state.get(draft_error_key)
+            if draft_err:
+                st.error(draft_err)
+
+            confirm_col, skip_draft_col, cancel_col = st.columns(
+                [1.4, 1.4, 1] if draft_err else [1.5, 0.01, 1],
+                gap="small"
+            )
+            if confirm_col.button(
+                "Yes, finish interview",
+                type="primary",
+                icon=":material/check_circle:",
+                width="stretch",
+                key=f"confirm_finish_yes_{key}"
+            ):
+                err = finish_active_interview(
+                    current_index=current_index,
+                    current_question=current_question,
+                    answer_key=answer_key,
+                    evaluate_draft=True,
+                )
+                if err:
+                    st.session_state[draft_error_key] = err
+                    st.rerun()
+                st.session_state.pop(confirm_key, None)
+                st.session_state.pop(draft_error_key, None)
+                st.switch_page("pages/4_Results.py")
+
+            if draft_err and skip_draft_col.button(
+                "Finish without draft",
+                type="secondary",
+                width="stretch",
+                key=f"confirm_finish_skip_draft_{key}"
+            ):
+                finish_active_interview(
+                    current_index=current_index,
+                    current_question=current_question,
+                    answer_key=answer_key,
+                    evaluate_draft=False,
+                )
+                st.session_state.pop(confirm_key, None)
+                st.session_state.pop(draft_error_key, None)
+                st.switch_page("pages/4_Results.py")
+
+            if cancel_col.button(
+                "Keep practicing",
+                type="secondary",
+                width="stretch",
+                key=f"confirm_finish_cancel_{key}"
+            ):
+                st.session_state.pop(confirm_key, None)
+                st.session_state.pop(draft_error_key, None)
+                st.rerun()
+
+
+def _nav_link(page, label, icon, *, nav_id, active=False):
+    container_key = (
+        f"skillora_nav_active_{nav_id}"
+        if active
+        else f"skillora_nav_item_{nav_id}"
+    )
+    with st.container(width="content", key=container_key):
+        st.page_link(page, label=label, icon=icon)
+
+
+def render_top_nav(dashboard_page, current_path=""):
     user = st.session_state.get("user")
+    normalized = (current_path or "").strip("/").casefold()
     with st.container(
         horizontal=True,
         vertical_alignment="center",
         gap="small",
-        border=True,
+        border=False,
         key="skillora_nav"
     ):
         with st.container(
@@ -493,40 +354,55 @@ def render_top_nav(dashboard_page):
         ):
             st.image(
                 "assets/skillora-mark.svg",
-                width=42,
-                alt="Skillora AI conversation and sparkle logo"
+                width=38,
+                alt="Skillora AI logo"
             )
             st.markdown("**Skillora** :blue-badge[AI]")
         if user:
-            st.page_link(
+            _nav_link(
                 dashboard_page,
-                label="Dashboard",
-                icon=":material/dashboard:"
+                "Dashboard",
+                ":material/dashboard:",
+                nav_id="dashboard",
+                active=normalized in ("", "dashboard")
             )
-            st.page_link(
+            _nav_link(
                 "pages/1_Candidate_Registration.py",
-                label="Profile",
-                icon=":material/person:"
+                "Profile",
+                ":material/person:",
+                nav_id="profile",
+                active=normalized in ("candidate_registration", "1_candidate_registration")
             )
-            st.page_link(
+            _nav_link(
                 "pages/2_Interview_Setup.py",
-                label="Setup",
-                icon=":material/tune:"
+                "Interview Setup",
+                ":material/tune:",
+                nav_id="setup",
+                active=normalized in ("interview_setup", "2_interview_setup")
             )
-            st.page_link(
+            _nav_link(
                 _get_interview_entry_page(),
-                label="Interview",
-                icon=":material/record_voice_over:"
+                "Interview",
+                ":material/record_voice_over:",
+                nav_id="interview",
+                active=(
+                    normalized in ("interview", "interview_test", "3_interview_test", "practice-question")
+                    or normalized.startswith("interview-question-")
+                )
             )
-            st.page_link(
+            _nav_link(
                 "pages/4_Results.py",
-                label="Results",
-                icon=":material/emoji_events:"
+                "Results",
+                ":material/emoji_events:",
+                nav_id="results",
+                active=normalized in ("results", "4_results")
             )
-            st.page_link(
+            _nav_link(
                 "pages/5_Interview_History.py",
-                label="History",
-                icon=":material/history:"
+                "Interview History",
+                ":material/history:",
+                nav_id="history",
+                active=normalized in ("interview_history", "5_interview_history")
             )
             st.space("stretch")
             if st.button(
@@ -536,25 +412,36 @@ def render_top_nav(dashboard_page):
             ):
                 sign_out()
         else:
-            st.page_link(
+            _nav_link(
                 "pages/0_Home.py",
-                label="Home",
-                icon=":material/home:"
+                "Home",
+                ":material/home:",
+                nav_id="home",
+                active=normalized in ("", "home", "0_home")
             )
+            if normalized in ("", "home", "0_home"):
+                st.markdown(
+                    '<a class="skillora-nav-anchor" href="#how-it-works">How it works</a>'
+                    '<a class="skillora-nav-anchor" href="#key-features">Features</a>'
+                    '<a class="skillora-nav-anchor" href="#professions">Professions</a>',
+                    unsafe_allow_html=True
+                )
             st.space("stretch")
-            st.page_link(
+            _nav_link(
                 "pages/0_Login.py",
-                label="Log in",
-                icon=":material/login:"
+                "Log in",
+                ":material/login:",
+                nav_id="login",
+                active=normalized in ("login", "0_login")
             )
             if st.button(
-                "Create account",
+                "Start Interview",
                 type="primary",
                 icon=":material/arrow_forward:",
                 key="top_nav_signup"
             ):
                 st.switch_page("pages/0_Signup.py")
-    st.space(64)
+    st.html('<div class="skillora-nav-spacer"></div>')
 
 
 def render_support_chatbot():
@@ -628,26 +515,26 @@ def render_footer(dashboard_page, *, authenticated):
     user = st.session_state.get("user") or {}
 
     with st.container(key="skillora_footer"):
-        brand_col, links_col, resources_col, connect_col = st.columns(
-            [1.2, 1, 1, 1.2],
+        brand_col, links_col, features_col, connect_col = st.columns(
+            [1.3, 1, 1.15, 1.25],
             gap="large",
             vertical_alignment="top"
         )
 
         with brand_col:
             st.image(
-                "assets/skillora-mark.svg",
-                width=40,
+                "assets/skillora-logo-horizontal.svg",
+                width=192,
                 alt="Skillora AI logo"
             )
-            st.markdown("**Skillora AI**")
             st.caption(
-                "Practice with purpose. Prepare for your next opportunity "
-                "with confidence."
+                "AI-powered interview practice built to help students and "
+                "professionals prepare across technical and non-technical careers."
             )
+            st.caption("Voice · Resume & Resume-Free · Instant Coaching")
 
         with links_col:
-            st.markdown("**Quick links**")
+            st.markdown("**Navigation**")
             if authenticated:
                 st.page_link(
                     dashboard_page,
@@ -656,7 +543,7 @@ def render_footer(dashboard_page, *, authenticated):
                 )
                 st.page_link(
                     "pages/1_Candidate_Registration.py",
-                    label="Profile",
+                    label="Candidate profile",
                     icon=":material/person:"
                 )
                 st.page_link(
@@ -671,12 +558,12 @@ def render_footer(dashboard_page, *, authenticated):
                 )
                 st.page_link(
                     "pages/4_Results.py",
-                    label="Results",
+                    label="Results & PDF",
                     icon=":material/emoji_events:"
                 )
                 st.page_link(
                     "pages/5_Interview_History.py",
-                    label="Interview history",
+                    label="Saved & history",
                     icon=":material/history:"
                 )
             else:
@@ -692,43 +579,63 @@ def render_footer(dashboard_page, *, authenticated):
                 )
                 st.page_link(
                     "pages/0_Signup.py",
-                    label="Create account",
+                    label="Start interview (Sign up)",
                     icon=":material/person_add:"
                 )
 
-        with resources_col:
-            st.markdown("**Policies & help**")
+        with features_col:
+            st.markdown("**Platform & Professions**")
+            st.caption("• With Resume or Without Resume")
+            st.caption("• Piper Voice Reading & Hold to Speak")
+            st.caption("• Timed Practice, Exit & Early Finish")
+            st.caption("• Overall AI Coaching & PDF Reports")
+            st.space("small")
+            st.markdown("**Categories**")
+            st.caption(
+                "Technology · Business · Sales & Marketing · HR · Finance · "
+                "Design · Education & Operations"
+            )
+
+        with connect_col:
+            st.markdown("**Legal**")
             st.page_link(
                 "pages/6_Privacy_Policy.py",
-                label="Privacy policy",
+                label="Privacy Policy",
                 icon=":material/lock:"
             )
             st.page_link(
-                "pages/7_Cookie_Settings.py",
-                label="Cookie settings",
-                icon=":material/tune:"
-            )
-            st.page_link(
                 "pages/8_Terms_of_Service.py",
-                label="Terms of service",
+                label="Terms & Conditions",
                 icon=":material/description:"
             )
             st.page_link(
+                "pages/11_Cookie_Policy.py",
+                label="Cookie Policy",
+                icon=":material/cookie:"
+            )
+            st.page_link(
+                "pages/7_Cookie_Settings.py",
+                label="Cookie Settings",
+                icon=":material/tune:"
+            )
+            st.page_link(
                 "pages/9_Data_Deletion.py",
-                label="Data deletion",
-                icon=":material/delete:"
+                label="Data Rights",
+                icon=":material/shield_person:"
             )
-            st.caption("For quick help, open the support chat.")
-
-        with connect_col:
+            st.space("small")
             st.markdown("**Support**")
-            st.markdown(
-                "Email: [support@example.com](mailto:support@example.com)"
+            st.page_link(
+                "pages/12_Help_Support.py",
+                label="Help & Support",
+                icon=":material/help:"
             )
-            st.markdown(
-                "Phone: [+91 11 0000 0000](tel:+911100000000)"
+            st.page_link(
+                "pages/13_Legal_Policies.py",
+                label="Legal & Policies",
+                icon=":material/gavel:"
             )
-            st.caption("Sample contact details — replace before publishing.")
+            st.caption("Email: `support@skillora.example`")
             with st.popover(
                 "Contact us",
                 icon=":material/mail:",

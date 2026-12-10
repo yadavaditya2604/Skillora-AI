@@ -1,108 +1,266 @@
+import html
+
+import pandas as pd
 import streamlit as st
+
+from common import render_html
+from database import get_candidate_by_email, get_saved_resume_by_email, get_user_dashboard_metrics
+from interview_state import load_completed_session_for_results
+from profession_catalog import format_experience_years, infer_profession_category, parse_experience_years
+from saved_interviews_ui import render_saved_interviews_section
 
 
 def dashboard():
-    st.title("Your interview workspace", icon=":material/dashboard:")
-    st.caption("A focused path from profile setup to thoughtful feedback.")
+    user = st.session_state.get("user")
+    if not user or not user.get("email"):
+        st.warning("Please log in to view your dashboard.")
+        st.page_link("pages/0_Login.py", label="Go to Login", icon=":material/login:")
+        st.stop()
+
+    account_email = user["email"].strip().lower()
+    display_name = (user.get("name") or "Candidate").strip()
+    first_name = display_name.split()[0] if display_name else "Candidate"
+
+    metrics = get_user_dashboard_metrics(account_email)
+    db_candidate = get_candidate_by_email(account_email) or {}
+    saved_resume = get_saved_resume_by_email(account_email) or st.session_state.get("saved_resume")
+    if saved_resume and str(saved_resume.get("resume_text") or "").strip():
+        st.session_state["saved_resume"] = {
+            "resume_name": str(saved_resume.get("resume_name") or "Saved Resume.pdf").strip(),
+            "resume_text": str(saved_resume.get("resume_text")).strip(),
+        }
+        saved_resume = st.session_state["saved_resume"]
+    else:
+        saved_resume = None
+
+    session_candidate = st.session_state.get("candidate") or {}
+    if str(session_candidate.get("email", "")).strip().casefold() != account_email:
+        session_candidate = {}
+
+    profile_role = session_candidate.get("role") or db_candidate.get("role") or "Not configured yet"
+    profile_category = session_candidate.get("profession_category") or infer_profession_category(profile_role)
+    profile_exp = format_experience_years(
+        parse_experience_years(
+            session_candidate.get("experience")
+            if session_candidate.get("experience") not in (None, "")
+            else db_candidate.get("experience", 0.0),
+            default=0.0,
+        )
+    )
 
     with st.container(border=True, key="dashboard_hero"):
-        st.badge(
-            "SKILLORA AI · PERSONAL PRACTICE",
-            icon=":material/auto_awesome:",
-            color="blue"
-        )
-        st.space("small")
-        st.header("Build confidence, one answer at a time")
-        st.write(
-            "Prepare for your target role, practice with voice or text, "
-            "and keep your interview feedback close at hand."
-        )
+        h_left, h_right = st.columns([2, 1], vertical_alignment="center", gap="large")
+        with h_left:
+            st.badge("SKILLORA AI WORKSPACE", icon=":material/auto_awesome:", color="blue")
+            st.title(f"Welcome back, {first_name}")
+            st.write(
+                "Track your verified interview progress, resume readiness, and AI coaching "
+                "insights across technical and non-technical roles."
+            )
+            cta1, cta2, cta3 = st.columns([1.25, 1.05, 1], gap="small")
+            if cta1.button(
+                "Start New Interview",
+                type="primary",
+                icon=":material/rocket_launch:",
+                width="stretch",
+                key="dash_start_interview_btn",
+            ):
+                st.switch_page("pages/2_Interview_Setup.py")
+            if cta2.button(
+                "Profile & Resume",
+                type="secondary",
+                icon=":material/person:",
+                width="stretch",
+                key="dash_profile_btn",
+            ):
+                st.switch_page("pages/1_Candidate_Registration.py")
+            if cta3.button(
+                "History & Reports",
+                type="secondary",
+                icon=":material/history:",
+                width="stretch",
+                key="dash_history_btn",
+            ):
+                st.switch_page("pages/5_Interview_History.py")
 
-    candidate = st.session_state.get("candidate")
-    interview_status = (
-        "Completed" if st.session_state.get("interview_session_completed") else
-        "In progress" if st.session_state.get("interview_questions") else
-        "Not started"
+        with h_right:
+            resume_pill = (
+                f'<span class="skillora-badge skillora-badge-success">Resume Saved: {html.escape(saved_resume["resume_name"][:22])}</span>'
+                if saved_resume
+                else '<span class="skillora-badge skillora-badge-warn">No Resume Uploaded</span>'
+            )
+            active_pill = (
+                f'<span class="skillora-badge skillora-badge-violet">{metrics["in_progress_count"]} Saved In Progress</span>'
+                if metrics["in_progress_count"] > 0
+                else '<span class="skillora-badge">Ready to Practice</span>'
+            )
+            render_html(
+                f"""
+                <div style="background:rgba(9,16,34,0.58);border:1px solid rgba(96,165,250,0.22);
+                            border-radius:16px;padding:1rem 1.1rem;">
+                    <div style="font-size:0.76rem;text-transform:uppercase;letter-spacing:0.06em;
+                                color:#93C5FD;font-weight:700;margin-bottom:0.4rem;">
+                        Active Career Target
+                    </div>
+                    <div style="font-size:1.05rem;font-weight:700;color:#F8FAFC;margin-bottom:0.35rem;">
+                        {html.escape(profile_role)}
+                    </div>
+                    <div style="font-size:0.84rem;color:#CBD5E1;margin-bottom:0.55rem;">
+                        {html.escape(profile_category)} · {html.escape(profile_exp)}
+                    </div>
+                    <div class="skillora-pill-row" style="margin:0;">
+                        {resume_pill}
+                        {active_pill}
+                    </div>
+                </div>
+                """
+            )
+
+    st.space("small")
+
+    # KPI Row — Strictly real database-derived metrics
+    k1, k2, k3, k4 = st.columns(4, gap="medium")
+    avg_text = f"{metrics['average_score']}/10" if metrics["average_score"] is not None else "—"
+    avg_sub = (
+        f"Across {metrics['evaluated_count']} evaluated interview(s)"
+        if metrics["evaluated_count"] > 0
+        else "Complete an interview to score"
+    )
+    best_text = f"{metrics['best_score']}/10" if metrics["best_score"] is not None else "—"
+    best_sub = (
+        f"Latest evaluated: {metrics['latest_score']}/10"
+        if metrics["latest_score"] is not None
+        else "No evaluated scores yet"
     )
 
-    st.space("medium")
-    candidate_col, status_col = st.columns(2, gap="medium")
-    candidate_col.metric(
-        "Current candidate",
-        candidate["name"] if candidate else "Not registered",
-        border=True
-    )
-    status_col.metric("Interview status", interview_status, border=True)
+    with k1:
+        render_html(
+            f"""
+            <div class="skillora-kpi-card">
+                <div class="skillora-kpi-label">Completed Interviews</div>
+                <div class="skillora-kpi-value">{metrics['completed_count']}</div>
+                <div class="skillora-kpi-sub">{metrics['total_sessions']} total session(s) recorded</div>
+            </div>
+            """
+        )
+    with k2:
+        render_html(
+            f"""
+            <div class="skillora-kpi-card">
+                <div class="skillora-kpi-label">Average Score</div>
+                <div class="skillora-kpi-value">{avg_text}</div>
+                <div class="skillora-kpi-sub">{html.escape(avg_sub)}</div>
+            </div>
+            """
+        )
+    with k3:
+        render_html(
+            f"""
+            <div class="skillora-kpi-card">
+                <div class="skillora-kpi-label">Best Score</div>
+                <div class="skillora-kpi-value">{best_text}</div>
+                <div class="skillora-kpi-sub">{html.escape(best_sub)}</div>
+            </div>
+            """
+        )
+    with k4:
+        render_html(
+            f"""
+            <div class="skillora-kpi-card">
+                <div class="skillora-kpi-label">Questions Answered</div>
+                <div class="skillora-kpi-value">{metrics['total_questions_answered']}</div>
+                <div class="skillora-kpi-sub">{metrics['in_progress_count']} session(s) saved in progress</div>
+            </div>
+            """
+        )
 
-    st.space("large")
-    st.subheader("Choose your next step")
-    st.caption("Move through the interview flow or review a completed session.")
+    st.space("small")
 
-    actions = [
-        (
-            "dashboard_action_profile",
-            ":material/person:",
-            "Candidate profile",
-            "Add your details and resume.",
-            "Open profile",
-            "pages/1_Candidate_Registration.py"
-        ),
-        (
-            "dashboard_action_setup",
-            ":material/tune:",
-            "Interview setup",
-            "Prepare questions for your target role.",
-            "Set up interview",
-            "pages/2_Interview_Setup.py"
-        ),
-        (
-            "dashboard_action_practice",
-            ":material/record_voice_over:",
-            "Practice interview",
-            "Answer one question at a time and get feedback.",
-            "Start practice",
-            "pages/3_Interview_Test.py"
-        ),
-        (
-            "dashboard_action_results",
-            ":material/emoji_events:",
-            "Results and reports",
-            "Review your evaluation and download a report.",
-            "View results",
-            "pages/4_Results.py"
-        ),
-    ]
+    # Saved In-Progress Interviews
+    with st.container(border=True, key="dashboard_saved_section"):
+        st.subheader("Saved & In-Progress Interviews")
+        render_saved_interviews_section(account_email, key_prefix="dashboard_saved")
 
-    for start in range(0, len(actions), 2):
-        columns = st.columns(2, gap="medium")
-        for column, (key, icon, title, description, label, page) in zip(
-            columns,
-            actions[start:start + 2]
-        ):
-            with column.container(border=True, height="stretch", key=key):
-                st.markdown(f"#### {icon} {title}")
-                st.write(description)
-                st.space("small")
-                if st.button(
-                    label,
-                    key=f"dashboard_{page}",
-                    width="stretch",
-                    type="primary" if "Practice" in title else "secondary"
-                ):
-                    st.switch_page(page)
+    st.space("small")
 
-    st.space("medium")
-    with st.container(border=True):
-        history_col, button_col = st.columns([3, 1], vertical_alignment="center")
-        history_col.markdown("### :material/history: Interview history")
-        history_col.write("Return to past sessions, answers, and AI feedback.")
-        if button_col.button(
-            "View history",
-            width="stretch",
-            icon=":material/arrow_forward:"
-        ):
-            st.switch_page("pages/5_Interview_History.py")
+    perf_col, activity_col = st.columns([1.3, 1], gap="large", vertical_alignment="top")
+
+    with perf_col:
+        with st.container(border=True, key="dashboard_perf_card"):
+            st.subheader("Interview Performance Overview")
+            trend = metrics["score_trend"]
+            if len(trend) >= 2:
+                st.caption("Chronological average score progression (real evaluated sessions only, scale 0–10).")
+                trend_df = pd.DataFrame(trend).set_index("label")[["score"]]
+                trend_df.columns = ["Average Score (/10)"]
+                st.bar_chart(trend_df, height=240)
+            elif len(trend) == 1:
+                only = trend[0]
+                pct = min(100, int(round(only["score"] * 10)))
+                render_html(
+                    f"""
+                    <div style="padding:0.75rem 0;">
+                        <div style="display:flex;justify-content:space-between;align-items:center;">
+                            <strong style="color:#F8FAFC;">{html.escape(only['role'])}</strong>
+                            <span class="skillora-badge skillora-badge-success">{only['score']}/10</span>
+                        </div>
+                        <div class="skillora-progress-track">
+                            <div class="skillora-progress-fill" style="width:{pct}%;"></div>
+                        </div>
+                        <div style="font-size:0.84rem;color:#94A3B8;margin-top:0.35rem;">
+                            Recorded {html.escape(only['date'] or 'recently')}. Complete a second evaluated interview to display your trend chart.
+                        </div>
+                    </div>
+                    """
+                )
+            else:
+                st.info(
+                    "No evaluated interview scores recorded yet. Complete your first interview "
+                    "to unlock real score analytics and coaching feedback."
+                )
+
+    with activity_col:
+        with st.container(border=True, key="dashboard_recent_card"):
+            st.subheader("Recent Completed Results")
+            recent_completed = metrics["recent_completed"]
+            if not recent_completed:
+                st.info("Completed interviews will appear here with quick access to full results and PDF downloads.")
+            else:
+                for rec in recent_completed:
+                    score_badge = (
+                        f"{rec['average_score']}/10"
+                        if rec["average_score"] is not None
+                        else "Unscored"
+                    )
+                    date_str = str(rec.get("created_at") or "")[:10] or "Recent"
+                    r_left, r_right = st.columns([2, 1], vertical_alignment="center")
+                    with r_left:
+                        st.markdown(f"**{rec['role']}**")
+                        st.caption(
+                            f"{date_str} · {rec['interview_mode']} · Score: **{score_badge}**"
+                        )
+                    with r_right:
+                        if st.button(
+                            "Results",
+                            icon=":material/visibility:",
+                            width="stretch",
+                            key=f"dash_view_res_{rec['session_id']}",
+                        ):
+                            if load_completed_session_for_results(user, rec["session_id"]):
+                                st.switch_page("pages/4_Results.py")
+                            else:
+                                st.error("Could not open this interview's results.")
+                    st.divider()
+                st.page_link(
+                    "pages/5_Interview_History.py",
+                    label="Open full Interview History",
+                    icon=":material/history:",
+                )
 
 
-# Shared page object lets other pages return to the dashboard reliably.
-dashboard_page = st.Page(dashboard, title="Dashboard", icon=":material/dashboard:", default=True)
+dashboard_page = st.Page(
+    dashboard,
+    title="Dashboard",
+    icon=":material/dashboard:",
+    default=True,
+)

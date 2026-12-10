@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="skillora-gradient" x1="4" y1="4" x2="60" y2="60" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#38BDF8"/>
+      <stop offset="0.52" stop-color="#3B82F6"/>
+      <stop offset="1" stop-color="#8B5CF6"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="18" fill="url(#skillora-gradient)"/>
+  <path d="M14 20a7 7 0 0 1 7-7h22a7 7 0 0 1 7 7v20a7 7 0 0 1-7 7H31l-11 8v-8h-1a5 5 0 0 1-5-5z" fill="#F8FAFF"/>
+  <path d="M42 21H29c-3.4 0-5.5 1.8-5.5 4.2s2.1 4.1 5.5 4.1h6c3.5 0 5.5 1.7 5.5 4.2s-2 4.2-5.5 4.2H23" stroke="url(#skillora-gradient)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="m51 7 1.8 4.2L57 13l-4.2 1.8L51 19l-1.8-4.2L45 13l4.2-1.8z" fill="#FDE68A"/>
+</svg>
