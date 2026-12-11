@@ -1,4 +1,4 @@
-import runpy
+import importlib
 
 import streamlit as st
 
@@ -8,7 +8,7 @@ from common import (
     render_top_nav,
     setup_page,
 )
-from dashboard_page import dashboard, dashboard_page
+import dashboard_page as _dashboard_module
 from interview_state import (
     pause_question_timer,
     persist_interview_progress,
@@ -20,13 +20,13 @@ from question_page_registry import (
     build_question_pages,
 )
 
-
-def _render_root_entry():
-    if st.session_state.get("user"):
-        dashboard()
-    else:
-        runpy.run_path("pages/0_Home.py", run_name="__main__")
-
+# Guard against hot-reload caching an older dashboard_page module with default=True.
+if getattr(_dashboard_module.dashboard_page, "_default", False):
+    _dashboard_module = importlib.reload(_dashboard_module)
+dashboard_page = _dashboard_module.dashboard_page
+if getattr(dashboard_page, "_default", False):
+    dashboard_page._default = False
+    dashboard_page._url_path = "dashboard"
 
 setup_page()
 restore_interview_progress(st.session_state.get("user"))
@@ -45,9 +45,8 @@ question_pages = build_question_pages(len(interview_questions))
 
 # Register all application routes consistently so browser refresh never hits "Page not found".
 pages = [
-    st.Page(_render_root_entry, title="Skillora AI", icon=":material/home:", default=True),
+    st.Page("pages/0_Home.py", title="Home", icon="🏠", default=True),
     dashboard_page,
-    st.Page("pages/0_Home.py", title="Home", icon="🏠", url_path="home"),
     st.Page("pages/0_Login.py", title="Log in", icon="🔐"),
     st.Page("pages/0_Signup.py", title="Create account", icon="✨"),
     st.Page("pages/1_Candidate_Registration.py", title="Profile", icon="👤"),

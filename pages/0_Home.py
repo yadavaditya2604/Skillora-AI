@@ -1,5 +1,11 @@
 import streamlit as st
 
+if st.session_state.get("user"):
+    from dashboard_page import dashboard
+
+    dashboard()
+    st.stop()
+
 from database import get_candidate_count
 from profession_catalog import PROFESSION_CATEGORIES
 
