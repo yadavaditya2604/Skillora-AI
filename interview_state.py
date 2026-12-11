@@ -158,6 +158,14 @@ def clear_active_interview_state():
             "locked_answer_",
             "hold_to_speak_",
             "hold_to_speak_consumed_",
+            "browser_recorder_",
+            "recorder_consumed_",
+            "speech_player_",
+            "_auto_speech_token_",
+            "_audio_pending_since_",
+            "speech_replay_nonce_",
+            "speech_stop_nonce_",
+            "audio_toggle_",
             "confirm_finish_",
         )):
             st.session_state.pop(key, None)

@@ -1,4 +1,5 @@
 import ctypes
+import io
 import os
 import queue
 import subprocess
@@ -407,3 +408,24 @@ def stop_recording(recording):
 
     except Exception as error:
         return f"ERROR: {error}"
+
+
+def transcribe_wav_bytes(wav_bytes, language="en-IN"):
+    """Transcribe browser-captured PCM WAV bytes using SpeechRecognition without temp files."""
+    if not wav_bytes or len(wav_bytes) < 64:
+        return "ERROR: No speech was recorded. Please try again."
+
+    try:
+        recognizer = sr.Recognizer()
+        with sr.AudioFile(io.BytesIO(wav_bytes)) as source:
+            recorded_audio = recognizer.record(source)
+        answer = (recognizer.recognize_google(recorded_audio, language=language) or "").strip()
+        if not answer:
+            return "ERROR: Could not understand your speech. Please try again."
+        return answer
+    except sr.UnknownValueError:
+        return "ERROR: Could not understand your speech. Please try again."
+    except sr.RequestError as error:
+        return f"ERROR: Speech recognition service unavailable: {error}"
+    except Exception as error:
+        return f"ERROR: Could not transcribe audio: {error}"

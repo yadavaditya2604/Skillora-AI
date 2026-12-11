@@ -114,6 +114,31 @@ def normalize_database_url(raw_url):
     return url
 
 
+def _get_config_value(key):
+    """Read configuration from environment variables first, then Streamlit secrets."""
+    val = os.getenv(key)
+    if isinstance(val, str) and val.strip():
+        return val.strip()
+
+    try:
+        import streamlit as st
+
+        secrets = getattr(st, "secrets", None)
+        if secrets is not None:
+            direct = secrets.get(key)
+            if isinstance(direct, str) and direct.strip():
+                return direct.strip()
+            for section in ("database", "postgres", "neon", "secrets"):
+                nested = secrets.get(section)
+                if isinstance(nested, dict):
+                    nested_val = nested.get(key)
+                    if isinstance(nested_val, str) and nested_val.strip():
+                        return nested_val.strip()
+    except Exception:
+        pass
+    return ""
+
+
 def get_database_url():
     """Resolve the active SQLAlchemy URL.
 
@@ -124,7 +149,7 @@ def get_database_url():
     if current_path != _DEFAULT_DB_PATH.resolve():
         return f"sqlite:///{current_path.as_posix()}"
 
-    env_url = normalize_database_url(os.getenv("DATABASE_URL"))
+    env_url = normalize_database_url(_get_config_value("DATABASE_URL"))
     if env_url:
         return env_url
 

@@ -3,6 +3,11 @@ import re
 import streamlit as st
 
 from auth import create_login_session, create_user
+from dashboard_page import dashboard_page
+
+if st.session_state.get("user"):
+    st.switch_page(dashboard_page)
+    st.stop()
 
 
 intro_col, form_col = st.columns([1.1, 0.9], gap="large", vertical_alignment="center")

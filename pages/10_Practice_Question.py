@@ -1,20 +1,16 @@
+import base64
 import time
 
 import streamlit as st
 
+from browser_recorder import browser_recorder_button
+from browser_speech import browser_question_speech
 from common import render_interview_exit_button
 from hold_to_speak import hold_to_speak_button
 from interview_agent import evaluate_answer, is_ai_error
 from interview_state import persist_interview_progress
 from question_page_registry import get_question_page
-from voice_handler import (
-    get_active_playback_id,
-    is_speaking,
-    start_recording,
-    start_speaking,
-    stop_recording,
-    stop_speaking,
-)
+from voice_handler import stop_speaking, transcribe_wav_bytes
 
 
 PRACTICE_QUESTION = "Tell me about yourself and what interests you about this role."
@@ -54,9 +50,42 @@ def _reset_practice_capture():
         }}
 
 
+def _reset_practice_recorder():
+    component_key = "browser_recorder_practice"
+    if component_key in st.session_state:
+        st.session_state[component_key] = {"capture": {
+            "recording": False,
+            "finished": True,
+            "audioBase64": "",
+            "error": "",
+            "captureId": "",
+        }}
+
+
+def _read_practice_recorder():
+    component_state = st.session_state.get("browser_recorder_practice", {})
+    capture = component_state.get("capture", {}) if isinstance(component_state, dict) else {}
+    if not isinstance(capture, dict):
+        capture = {}
+    return {
+        "recording": bool(capture.get("recording", False)),
+        "finished": bool(capture.get("finished", True)),
+        "audio_base64": capture.get("audioBase64", "") or "",
+        "error": capture.get("error", "") or "",
+        "capture_id": capture.get("captureId", "") or "",
+    }
+
+
 def _on_practice_answer_change():
     st.session_state["practice_evaluation"] = ""
     persist_interview_progress()
+
+
+user = st.session_state.get("user")
+if not user or not user.get("email"):
+    st.warning("Please log in to access the interview warm-up.")
+    st.page_link("pages/0_Login.py", label="Go to Login", icon=":material/login:")
+    st.stop()
 
 
 if "candidate" not in st.session_state or "interview_questions" not in st.session_state:
@@ -81,7 +110,7 @@ render_interview_exit_button("warmup")
 
 st.badge("AUDIO & MIC CHECK · UNTIMED", icon=":material/science:", color="violet")
 st.title("Interview warm-up")
-st.caption("Test Piper voice playback, Hold-to-Speak, or typing before your timed questions begin.")
+st.caption("Test browser voice playback, Start/Stop recording, Hold-to-Speak, or typing before your timed questions begin.")
 
 with st.container(border=True, key="practice_question_card"):
     st.badge(
@@ -93,74 +122,44 @@ with st.container(border=True, key="practice_question_card"):
     st.caption("Untimed · Practice only · Not included in your interview results")
 
 
-@st.fragment(run_every=1)
 def _render_practice_audio_control():
-    audio_index = st.session_state.get("question_audio_index")
-    audio_ends_at = st.session_state.get("question_audio_ends_at")
-    playback_id = st.session_state.get("question_playback_id")
+    st.session_state.setdefault("audio_enabled", True)
+    audio_enabled = bool(st.session_state.get("audio_enabled", True))
+    stop_nonce = int(st.session_state.get("speech_stop_nonce_practice", 0))
+    replay_nonce = int(st.session_state.get("speech_replay_nonce_practice", 0))
 
-    if audio_index == "practice":
-        still_playing = (
-            is_speaking(playback_id)
-            if playback_id is not None
-            else (audio_ends_at is not None and time.time() < audio_ends_at)
+    col_sp, col_tog = st.columns([3.4, 1.1], gap="small", vertical_alignment="center")
+    with col_sp:
+        browser_question_speech(
+            key="speech_player_practice",
+            text=PRACTICE_QUESTION,
+            voice_gender=st.session_state.get("voice_gender", "Male"),
+            auto_play_key="",
+            replay_nonce=replay_nonce,
+            stop_nonce=stop_nonce,
+            audio_enabled=audio_enabled,
         )
-        if not still_playing:
-            st.session_state["question_audio_index"] = None
-            st.session_state["question_playback_id"] = None
-            st.session_state["question_audio_ends_at"] = None
-            audio_index = None
-
-    if audio_index == "practice":
-        st.badge("Reading warm-up question", icon=":material/volume_up:", color="blue")
-        if st.button(
-            "Stop reading",
-            icon=":material/stop_circle:",
-            type="secondary",
-            width="stretch",
-            key="stop_practice_audio"
-        ):
-            error = stop_speaking()
-            if error:
-                st.error(error)
-                return
-            st.session_state["question_audio_index"] = None
-            st.session_state["question_playback_id"] = None
-            st.session_state["question_audio_ends_at"] = None
-            st.rerun(scope="fragment")
-        return
-
-    if audio_index is not None:
-        stop_speaking()
-        st.session_state["question_audio_index"] = None
-        st.session_state["question_playback_id"] = None
-        st.session_state["question_audio_ends_at"] = None
-
-    if st.button(
-        "Read practice question aloud",
-        icon=":material/volume_up:",
-        width="stretch",
-        key="read_practice_question"
-    ):
-        playback_duration = start_speaking(
-            PRACTICE_QUESTION,
-            st.session_state.get("voice_gender", "Male")
+    with col_tog:
+        toggled = st.toggle(
+            "Audio on",
+            value=audio_enabled,
+            key="audio_toggle_practice",
+            help="Automatically read interview questions aloud in your browser.",
         )
-        if isinstance(playback_duration, str):
-            st.warning(playback_duration)
-        else:
-            st.session_state["question_audio_index"] = "practice"
-            st.session_state["question_playback_id"] = get_active_playback_id()
-            st.session_state["question_audio_ends_at"] = (
-                time.time() + playback_duration
-            )
-            st.rerun(scope="fragment")
+        if toggled != audio_enabled:
+            st.session_state["audio_enabled"] = toggled
+            if not toggled:
+                st.session_state["speech_stop_nonce_practice"] = stop_nonce + 1
+            st.rerun()
 
 
 _render_practice_audio_control()
 
 capture = _read_practice_capture()
+rec_capture = _read_practice_recorder()
 capture_notice = capture["error"]
+rec_notice = rec_capture["error"]
+
 if capture["finished"] and capture["transcript"]:
     capture_token = capture["capture_id"] or (
         "legacy:" + capture["transcript"].strip()
@@ -173,6 +172,31 @@ if capture["finished"] and capture["transcript"]:
         st.session_state["practice_hold_consumed"] = capture_token
     _reset_practice_capture()
 
+if rec_capture["finished"]:
+    if rec_capture["error"]:
+        _reset_practice_recorder()
+    elif rec_capture["audio_base64"]:
+        rec_token = rec_capture["capture_id"] or f"prec-{hash(rec_capture['audio_base64'][:64])}"
+        if st.session_state.get("recorder_consumed_practice") != rec_token:
+            st.session_state["recorder_consumed_practice"] = rec_token
+            _reset_practice_recorder()
+            try:
+                wav_bytes = base64.b64decode(rec_capture["audio_base64"])
+                with st.spinner("Converting your speech to text..."):
+                    spoken = transcribe_wav_bytes(wav_bytes)
+                if spoken and not spoken.startswith("ERROR:"):
+                    st.session_state["practice_answer"] = _append_transcription(
+                        st.session_state.get("practice_answer", ""),
+                        spoken,
+                    )
+                    persist_interview_progress()
+                else:
+                    rec_notice = spoken or "Could not transcribe the recording."
+            except Exception as error:
+                rec_notice = f"Transcription error: {error}"
+        else:
+            _reset_practice_recorder()
+
 if st.session_state.get("practice_pending_transcription"):
     transcription = st.session_state.pop("practice_pending_transcription")
     st.session_state["practice_answer"] = _append_transcription(
@@ -183,6 +207,8 @@ if st.session_state.get("practice_pending_transcription"):
 with st.container(border=True, key="interview_answer_panel_practice"):
     if capture_notice:
         st.error(capture_notice)
+    if rec_notice:
+        st.error(rec_notice)
 
     st.markdown("#### :material/edit_note: Your warm-up response")
     st.text_area(
@@ -195,58 +221,28 @@ with st.container(border=True, key="interview_answer_panel_practice"):
     )
     persist_interview_progress()
 
-    recording = st.session_state.get("active_recording")
+    rec_pending = rec_capture["recording"] or not rec_capture["finished"]
     hold_pending = capture["holding"] or not capture["finished"]
     voice_col, hold_col = st.columns(2, gap="small", vertical_alignment="bottom")
     with voice_col:
-        recording_clicked = st.button(
-            "Stop recording" if recording is not None else "Start recording",
-            icon=(":material/stop_circle:" if recording is not None else ":material/mic:"),
-            width="stretch",
-            key="practice_recording_toggle",
-            disabled=hold_pending
+        browser_recorder_button(
+            key="browser_recorder_practice",
+            disabled=hold_pending,
         )
     with hold_col:
         hold_to_speak_button(
             key="hold_to_speak_practice",
-            disabled=(recording is not None)
+            disabled=rec_pending,
         )
 
-    if recording is not None:
-        st.caption("Recording is active. Use Stop recording to transcribe your practice answer.")
+    if rec_capture["recording"]:
+        st.caption("Recording in your browser. Click Stop recording to transcribe your practice answer.")
+    elif not rec_capture["finished"]:
+        st.caption("Transcribing your recorded practice answer…")
     elif hold_pending:
         st.caption("Speak while holding the voice button; release it to finish transcription.")
     else:
         st.caption("Use Start/Stop recording or hold the adjacent voice button while speaking.")
-
-    if recording_clicked:
-        if recording is not None:
-            try:
-                with st.spinner("Converting your speech to text..."):
-                    transcription = stop_recording(recording)
-                st.session_state["active_recording"] = None
-                st.session_state.pop("active_recording_context", None)
-                if transcription and not transcription.startswith("ERROR:"):
-                    st.session_state["practice_pending_transcription"] = transcription
-                    persist_interview_progress()
-                    st.rerun()
-                else:
-                    st.error(transcription or "Could not transcribe the recording.")
-            except Exception as error:
-                st.session_state["active_recording"] = None
-                st.session_state.pop("active_recording_context", None)
-                st.error(f"Transcription error: {error}")
-        else:
-            try:
-                new_recording = start_recording()
-                if isinstance(new_recording, str) and new_recording.startswith("ERROR:"):
-                    st.error(new_recording)
-                else:
-                    st.session_state["active_recording"] = new_recording
-                    st.session_state["active_recording_context"] = "practice"
-                    st.rerun()
-            except Exception as error:
-                st.error(f"Recording error: {error}")
 
 if st.session_state.get("practice_evaluation"):
     with st.container(border=True, key="practice_feedback_card"):
@@ -257,7 +253,7 @@ if st.button(
     "Get practice feedback",
     icon=":material/auto_awesome:",
     width="stretch",
-    disabled=(recording is not None or hold_pending),
+    disabled=(rec_pending or hold_pending),
     key="evaluate_practice_answer"
 ):
     answer = st.session_state.get("practice_answer", "").strip()
@@ -296,7 +292,7 @@ if st.button(
     type="primary",
     icon=":material/arrow_forward:",
     width="stretch",
-    disabled=(recording is not None or hold_pending),
+    disabled=(rec_pending or hold_pending),
     key="start_personalized_interview"
 ):
     if st.session_state.get("question_audio_index") is not None:

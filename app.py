@@ -1,3 +1,5 @@
+import runpy
+
 import streamlit as st
 
 from common import (
@@ -6,7 +8,7 @@ from common import (
     render_top_nav,
     setup_page,
 )
-from dashboard_page import dashboard_page
+from dashboard_page import dashboard, dashboard_page
 from interview_state import (
     pause_question_timer,
     persist_interview_progress,
@@ -19,61 +21,62 @@ from question_page_registry import (
 )
 
 
+def _render_root_entry():
+    if st.session_state.get("user"):
+        dashboard()
+    else:
+        runpy.run_path("pages/0_Home.py", run_name="__main__")
+
+
 setup_page()
 restore_interview_progress(st.session_state.get("user"))
 
 registered_authenticated = bool(st.session_state.get("user"))
-
-if registered_authenticated:
-    interview_questions = [
+interview_questions = (
+    [
         line.strip()
         for line in st.session_state.get("interview_questions", "").splitlines()
         if line.strip()
     ]
-    question_pages = build_question_pages(len(interview_questions))
-    pages = [
-        dashboard_page,
-        st.Page("pages/1_Candidate_Registration.py", title="Profile", icon="👤"),
-        st.Page("pages/2_Interview_Setup.py", title="Interview setup", icon="🤖"),
-        st.Page(
-            "pages/3_Interview_Test.py",
-            title="Interview",
-            icon="📝",
-            url_path="interview",
-            visibility="hidden"
-        ),
-        st.Page(
-            "pages/10_Practice_Question.py",
-            title="Practice question",
-            icon=":material/science:",
-            url_path=PRACTICE_URL_PATH,
-            visibility="hidden"
-        ),
-        *question_pages,
-        st.Page("pages/4_Results.py", title="Results", icon="🏆"),
-        st.Page("pages/5_Interview_History.py", title="History", icon="📚"),
-        st.Page("pages/6_Privacy_Policy.py", title="Privacy Policy", icon=":material/lock:"),
-        st.Page("pages/8_Terms_of_Service.py", title="Terms & Conditions", icon=":material/description:"),
-        st.Page("pages/11_Cookie_Policy.py", title="Cookie Policy", icon=":material/cookie:"),
-        st.Page("pages/7_Cookie_Settings.py", title="Cookie Settings", icon=":material/tune:"),
-        st.Page("pages/9_Data_Deletion.py", title="Data Rights", icon=":material/shield_person:"),
-        st.Page("pages/12_Help_Support.py", title="Help & Support", icon=":material/help:"),
-        st.Page("pages/13_Legal_Policies.py", title="Legal & Policies", icon=":material/gavel:")
-    ]
-else:
-    build_question_pages(0)
-    pages = [
-        st.Page("pages/0_Home.py", title="Home", icon="🏠", default=True),
-        st.Page("pages/0_Login.py", title="Log in", icon="🔐"),
-        st.Page("pages/0_Signup.py", title="Create account", icon="✨"),
-        st.Page("pages/6_Privacy_Policy.py", title="Privacy Policy", icon=":material/lock:"),
-        st.Page("pages/8_Terms_of_Service.py", title="Terms & Conditions", icon=":material/description:"),
-        st.Page("pages/11_Cookie_Policy.py", title="Cookie Policy", icon=":material/cookie:"),
-        st.Page("pages/7_Cookie_Settings.py", title="Cookie Settings", icon=":material/tune:"),
-        st.Page("pages/9_Data_Deletion.py", title="Data Rights", icon=":material/shield_person:"),
-        st.Page("pages/12_Help_Support.py", title="Help & Support", icon=":material/help:"),
-        st.Page("pages/13_Legal_Policies.py", title="Legal & Policies", icon=":material/gavel:")
-    ]
+    if registered_authenticated
+    else []
+)
+question_pages = build_question_pages(len(interview_questions))
+
+# Register all application routes consistently so browser refresh never hits "Page not found".
+pages = [
+    st.Page(_render_root_entry, title="Skillora AI", icon=":material/home:", default=True),
+    dashboard_page,
+    st.Page("pages/0_Home.py", title="Home", icon="🏠", url_path="home"),
+    st.Page("pages/0_Login.py", title="Log in", icon="🔐"),
+    st.Page("pages/0_Signup.py", title="Create account", icon="✨"),
+    st.Page("pages/1_Candidate_Registration.py", title="Profile", icon="👤"),
+    st.Page("pages/2_Interview_Setup.py", title="Interview setup", icon="🤖"),
+    st.Page(
+        "pages/3_Interview_Test.py",
+        title="Interview",
+        icon="📝",
+        url_path="interview",
+        visibility="hidden"
+    ),
+    st.Page(
+        "pages/10_Practice_Question.py",
+        title="Practice question",
+        icon=":material/science:",
+        url_path=PRACTICE_URL_PATH,
+        visibility="hidden"
+    ),
+    *question_pages,
+    st.Page("pages/4_Results.py", title="Results", icon="🏆"),
+    st.Page("pages/5_Interview_History.py", title="History", icon="📚"),
+    st.Page("pages/6_Privacy_Policy.py", title="Privacy Policy", icon=":material/lock:"),
+    st.Page("pages/8_Terms_of_Service.py", title="Terms & Conditions", icon=":material/description:"),
+    st.Page("pages/11_Cookie_Policy.py", title="Cookie Policy", icon=":material/cookie:"),
+    st.Page("pages/7_Cookie_Settings.py", title="Cookie Settings", icon=":material/tune:"),
+    st.Page("pages/9_Data_Deletion.py", title="Data Rights", icon=":material/shield_person:"),
+    st.Page("pages/12_Help_Support.py", title="Help & Support", icon=":material/help:"),
+    st.Page("pages/13_Legal_Policies.py", title="Legal & Policies", icon=":material/gavel:")
+]
 
 pg = st.navigation(pages, position="hidden")
 

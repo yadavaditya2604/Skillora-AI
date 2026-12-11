@@ -1,8 +1,11 @@
+import base64
 import html
 import time
 
 import streamlit as st
 
+from browser_recorder import browser_recorder_button
+from browser_speech import browser_question_speech
 from database import save_interview_result
 from common import render_interview_exit_button
 from hold_to_speak import hold_to_speak_button
@@ -16,6 +19,7 @@ from voice_handler import (
     start_speaking,
     stop_recording,
     stop_speaking,
+    transcribe_wav_bytes,
 )
 
 
@@ -82,6 +86,31 @@ def reset_hold_capture(question_index):
             "holding": False,
             "transcript": "",
             "finished": True,
+            "error": "",
+            "captureId": "",
+        }}
+
+
+def read_recorder_capture(component_key):
+    component_state = st.session_state.get(component_key, {})
+    capture = component_state.get("capture", {}) if isinstance(component_state, dict) else {}
+    if not isinstance(capture, dict):
+        capture = {}
+    return {
+        "recording": bool(capture.get("recording", False)),
+        "finished": bool(capture.get("finished", True)),
+        "audio_base64": capture.get("audioBase64", "") or "",
+        "error": capture.get("error", "") or "",
+        "capture_id": capture.get("captureId", "") or "",
+    }
+
+
+def reset_recorder_capture(component_key):
+    if component_key in st.session_state:
+        st.session_state[component_key] = {"capture": {
+            "recording": False,
+            "finished": True,
+            "audioBase64": "",
             "error": "",
             "captureId": "",
         }}
@@ -162,78 +191,87 @@ def _start_question_timer(question_index, started_at=None):
     return True
 
 
-@st.fragment(run_every=1)
 def render_question_audio_control(question_index, speech_text, voice, allow_timer=True):
-    audio_index = st.session_state.get("question_audio_index")
-    audio_ends_at = st.session_state.get("question_audio_ends_at")
-    playback_id = st.session_state.get("question_playback_id")
+    """Render browser Web Speech synthesis reader with mute/replay/stop and timer sync."""
+    st.session_state.setdefault("audio_enabled", True)
+    audio_enabled = bool(st.session_state.get("audio_enabled", True))
 
-    if audio_index == question_index:
-        still_playing = (
-            is_speaking(playback_id)
-            if playback_id is not None
-            else (audio_ends_at is not None and time.time() < audio_ends_at)
+    session_tag = str(st.session_state.get("interview_session_id") or "local")
+    auto_token_key = f"_auto_speech_token_{question_index}"
+    pending_since_key = f"_audio_pending_since_{question_index}"
+    replay_nonce_key = f"speech_replay_nonce_{question_index}"
+    stop_nonce_key = f"speech_stop_nonce_{question_index}"
+    player_key = f"speech_player_{question_index}"
+
+    if allow_timer and st.session_state.get("auto_read_question") == question_index:
+        st.session_state["auto_read_question"] = None
+        if audio_enabled:
+            st.session_state[auto_token_key] = f"auto-{session_tag}-{question_index}"
+            st.session_state[pending_since_key] = time.time()
+
+    auto_play_key = st.session_state.get(auto_token_key, "") if audio_enabled else ""
+    replay_nonce = int(st.session_state.get(replay_nonce_key, 0))
+    stop_nonce = int(st.session_state.get(stop_nonce_key, 0))
+
+    speech_col, toggle_col = st.columns([3.4, 1.1], gap="small", vertical_alignment="center")
+    with speech_col:
+        comp_res = browser_question_speech(
+            key=player_key,
+            text=speech_text,
+            voice_gender=voice,
+            auto_play_key=auto_play_key,
+            replay_nonce=replay_nonce,
+            stop_nonce=stop_nonce,
+            audio_enabled=audio_enabled,
         )
-        if not still_playing:
-            # Playback genuinely finished; clear audio flags without calling stop_speaking()
-            # so Windows hardware drains the entire final word naturally.
-            st.session_state["question_audio_index"] = None
-            st.session_state["question_playback_id"] = None
-            st.session_state["question_audio_ends_at"] = None
-            audio_index = None
-            if allow_timer and _start_question_timer(question_index):
-                st.rerun()
-
-    if audio_index == question_index:
-        st.badge("Reading question", icon=":material/volume_up:", color="blue")
-        if st.button(
-            "Stop reading question",
-            icon=":material/stop_circle:",
-            type="secondary",
-            key=f"stop_question_audio_{question_index}"
-        ):
-            error = stop_speaking()
-            if error:
-                st.error(error)
-                return
-            st.session_state["question_audio_index"] = None
-            st.session_state["question_playback_id"] = None
-            st.session_state["question_audio_ends_at"] = None
-            if allow_timer:
-                _start_question_timer(question_index)
+    with toggle_col:
+        toggled_audio = st.toggle(
+            "Audio on",
+            value=audio_enabled,
+            key=f"audio_toggle_{question_index}",
+            help="Automatically read each new interview question aloud in your browser.",
+        )
+        if toggled_audio != audio_enabled:
+            st.session_state["audio_enabled"] = toggled_audio
+            if not toggled_audio:
+                st.session_state[stop_nonce_key] = stop_nonce + 1
+                st.session_state["question_audio_index"] = None
+                st.session_state.pop(pending_since_key, None)
+                if allow_timer:
+                    _start_question_timer(question_index)
             st.rerun()
-        return
 
-    if audio_index is not None:
-        stop_speaking()
-        st.session_state["question_audio_index"] = None
-        st.session_state["question_playback_id"] = None
-        st.session_state["question_audio_ends_at"] = None
+    playback = {}
+    if isinstance(comp_res, dict) and isinstance(comp_res.get("playback"), dict):
+        playback = comp_res["playback"]
+    elif isinstance(st.session_state.get(player_key), dict):
+        playback = st.session_state[player_key].get("playback") or {}
 
-    if allow_timer and st.session_state.get("auto_read_question") != question_index:
-        _start_question_timer(question_index)
+    pb_status = str(playback.get("status") or "idle")
+    pb_speaking = bool(playback.get("speaking", False))
+    pb_finished = bool(playback.get("finished", True))
+    pb_error = str(playback.get("error") or "").strip()
 
-    if st.button(
-        "Read aloud",
-        icon=":material/volume_up:",
-        type="secondary",
-        key=f"read_question_{question_index}"
-    ):
-        if allow_timer and st.session_state.get("question_timer_index") == question_index:
-            pause_question_timer()
-        playback_duration = start_speaking(speech_text, voice)
-        if isinstance(playback_duration, str):
-            st.warning(playback_duration)
-            if allow_timer:
-                _start_question_timer(question_index)
-        else:
-            st.session_state["question_audio_index"] = question_index
-            st.session_state["question_playback_id"] = get_active_playback_id()
-            st.session_state["question_audio_ends_at"] = (
-                time.time() + playback_duration
-            )
-            persist_interview_progress()
-            st.rerun()
+    if pb_error and pb_status == "error":
+        st.warning(pb_error)
+
+    awaiting_autostart = (
+        bool(auto_play_key)
+        and audio_enabled
+        and pb_status == "idle"
+        and st.session_state.get(pending_since_key) is not None
+        and (time.time() - float(st.session_state.get(pending_since_key) or 0.0)) < 2.5
+    )
+
+    if pb_speaking or awaiting_autostart:
+        st.session_state["question_audio_index"] = question_index
+    else:
+        if st.session_state.get("question_audio_index") == question_index:
+            st.session_state["question_audio_index"] = None
+        if pb_status != "idle" or not audio_enabled or not auto_play_key:
+            st.session_state.pop(pending_since_key, None)
+        if allow_timer and (pb_finished or not audio_enabled or not auto_play_key):
+            _start_question_timer(question_index)
 
 
 def _question_page(index):
@@ -270,6 +308,12 @@ def _evaluate_current_answer(question, answer, candidate, current):
 
 
 def render_interview_question(question_index):
+    user = st.session_state.get("user")
+    if not user or not user.get("email"):
+        st.warning("Please log in to access your interview session.")
+        st.page_link("pages/0_Login.py", label="Go to Login", icon=":material/login:")
+        st.stop()
+
     if "candidate" not in st.session_state or "interview_questions" not in st.session_state:
         st.title("Interview practice", icon=":material/record_voice_over:")
         st.info("Set up your interview first. Each question will have its own page.")
@@ -368,29 +412,6 @@ def render_interview_question(question_index):
             and st.session_state.get("show_evaluation", False)
         )
 
-        auto_read = st.session_state.get("auto_read_question")
-        if (
-            not show_evaluation
-            and auto_read == current
-            and st.session_state.get("question_audio_index") != current
-        ):
-            st.session_state["auto_read_question"] = None
-            playback_duration = start_speaking(
-                f"You have {format_spoken_time(question_time)} to answer. "
-                f"Question {current + 1}. {question}",
-                st.session_state.get("voice_gender", "Male")
-            )
-            if isinstance(playback_duration, str):
-                st.warning(playback_duration)
-                _start_question_timer(current)
-            else:
-                st.session_state["question_audio_index"] = current
-                st.session_state["question_playback_id"] = get_active_playback_id()
-                st.session_state["question_audio_ends_at"] = (
-                    time.time() + playback_duration
-                )
-                persist_interview_progress()
-
         speech_prompt = (
             f"You have {format_spoken_time(question_time)} to answer. "
             f"Question {current + 1}. {question}"
@@ -433,8 +454,8 @@ def render_interview_question(question_index):
                     allow_timer=False
                 )
 
-        # Component state is delivered on rerun. Consume the final browser transcript
-        # before the answer widget is instantiated, then reset its persisted value.
+        # Component states are delivered on rerun. Consume final transcripts / recordings
+        # before the answer text_area widget is instantiated, then reset persisted capture state.
         hold_notice = None
         if hold_capture["finished"]:
             if hold_capture["transcript"].strip():
@@ -453,6 +474,36 @@ def render_interview_question(question_index):
             if hold_capture["transcript"] or hold_capture["error"]:
                 reset_hold_capture(current)
 
+        recorder_key = f"browser_recorder_{current}"
+        rec_capture = read_recorder_capture(recorder_key)
+        recorder_notice = None
+        if rec_capture["finished"]:
+            if rec_capture["error"]:
+                recorder_notice = rec_capture["error"]
+                reset_recorder_capture(recorder_key)
+            elif rec_capture["audio_base64"]:
+                rec_token = rec_capture["capture_id"] or f"rec-{hash(rec_capture['audio_base64'][:64])}"
+                rec_consumed_key = f"recorder_consumed_{current}"
+                if st.session_state.get(rec_consumed_key) != rec_token:
+                    st.session_state[rec_consumed_key] = rec_token
+                    reset_recorder_capture(recorder_key)
+                    try:
+                        wav_bytes = base64.b64decode(rec_capture["audio_base64"])
+                        with st.spinner("Converting your speech to text..."):
+                            transcription = transcribe_wav_bytes(wav_bytes)
+                        if transcription and not transcription.startswith("ERROR:"):
+                            st.session_state[answer_key] = append_transcription(
+                                st.session_state.get(answer_key, ""),
+                                transcription,
+                            )
+                            persist_interview_progress()
+                        else:
+                            recorder_notice = transcription or "Could not transcribe the recording."
+                    except Exception as error:
+                        recorder_notice = f"Transcription error: {error}"
+                else:
+                    reset_recorder_capture(recorder_key)
+
         if "pending_transcription" in st.session_state:
             transcription = st.session_state.pop("pending_transcription")
             st.session_state[answer_key] = append_transcription(
@@ -467,9 +518,12 @@ def render_interview_question(question_index):
         hold_capture_pending = (
             hold_capture["holding"] or not hold_capture["finished"]
         )
+        recorder_pending = (
+            rec_capture["recording"] or not rec_capture["finished"]
+        )
 
         if (
-            timer_due and not hold_capture_pending
+            timer_due and not hold_capture_pending and not recorder_pending
         ):
             answer = st.session_state.get(answer_key, "").strip()
             active_recording = st.session_state.get("active_recording")
@@ -509,10 +563,14 @@ def render_interview_question(question_index):
             with st.container(border=True, key=f"interview_answer_panel_{current}"):
                 if hold_notice:
                     st.error(hold_notice)
+                if recorder_notice:
+                    st.error(recorder_notice)
 
-                is_recording = st.session_state.get("active_recording") is not None
+                is_recording = rec_capture["recording"]
                 if is_recording:
-                    hint_text = "Recording active — click Stop recording to transcribe."
+                    hint_text = "Recording in your browser — click Stop recording when done."
+                elif not rec_capture["finished"]:
+                    hint_text = "Transcribing your recorded response..."
                 elif hold_capture_pending:
                     hint_text = "Listening — release Hold to speak when done."
                 else:
@@ -536,26 +594,22 @@ def render_interview_question(question_index):
 
                 persist_interview_progress()
 
-                existing_recording = st.session_state.get("active_recording")
-
                 voice_col, hold_col, submit_col = st.columns(
                     [1, 1, 1.45],
                     gap="small",
                     vertical_alignment="center",
                 )
                 with voice_col:
-                    recording_clicked = st.button(
-                        "Stop recording" if is_recording else "Start recording",
-                        icon=(":material/stop_circle:" if is_recording else ":material/mic:"),
-                        width="stretch",
-                        key=f"recording_toggle_{current}",
-                        disabled=(hold_capture_pending or timer_due)
+                    browser_recorder_button(
+                        key=recorder_key,
+                        disabled=(hold_capture_pending or timer_due),
+                        force_stop=timer_due,
                     )
                 with hold_col:
                     hold_to_speak_button(
                         key=f"hold_to_speak_{current}",
-                        disabled=(existing_recording is not None or timer_due),
-                        force_stop=timer_due
+                        disabled=(recorder_pending or timer_due),
+                        force_stop=timer_due,
                     )
                 with submit_col:
                     submit_clicked = st.button(
@@ -565,42 +619,12 @@ def render_interview_question(question_index):
                         icon=":material/auto_awesome:",
                         key=f"evaluate_answer_{current}",
                         disabled=(
-                            is_recording
+                            recorder_pending
                             or hold_capture_pending
                             or timer_due
                             or bool(st.session_state.get("_evaluating_lock"))
                         )
                     )
-
-                if recording_clicked:
-                    if is_recording:
-                        recording = st.session_state.get("active_recording")
-                        try:
-                            with st.spinner("Converting your speech to text..."):
-                                transcription = stop_recording(recording)
-                            st.session_state["active_recording"] = None
-                            st.session_state.pop("active_recording_context", None)
-                            if transcription and not transcription.startswith("ERROR:"):
-                                st.session_state["pending_transcription"] = transcription
-                                persist_interview_progress()
-                                st.rerun()
-                            else:
-                                st.error(transcription or "Could not transcribe the recording.")
-                        except Exception as error:
-                            st.session_state["active_recording"] = None
-                            st.session_state.pop("active_recording_context", None)
-                            st.error(f"Transcription error: {error}")
-                    else:
-                        try:
-                            recording = start_recording()
-                            if isinstance(recording, str) and recording.startswith("ERROR:"):
-                                st.error(recording)
-                            else:
-                                st.session_state["active_recording"] = recording
-                                st.session_state["active_recording_context"] = "interview"
-                                st.rerun()
-                        except Exception as error:
-                            st.error(f"Recording error: {error}")
 
                 if submit_clicked:
                     answer = st.session_state.get(answer_key, "").strip()

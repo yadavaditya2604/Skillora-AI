@@ -4,7 +4,7 @@ import secrets
 import time
 
 from sqlalchemy import text
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, OperationalError
 
 from database import get_engine
 
@@ -98,18 +98,27 @@ def get_user_from_login_session(token):
 
     token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
     engine = get_engine()
-    with engine.connect() as conn:
-        row = conn.execute(
-            text("""
-                SELECT u.full_name, u.email
-                FROM login_sessions AS s
-                JOIN user_accounts AS u ON u.email = s.email
-                WHERE s.token_hash = :token_hash
-                  AND s.revoked_at IS NULL
-                  AND s.expires_at > :now_ts
-            """),
-            {"token_hash": token_hash, "now_ts": int(time.time())},
-        ).fetchone()
+    row = None
+    for attempt in range(2):
+        try:
+            with engine.connect() as conn:
+                row = conn.execute(
+                    text("""
+                        SELECT u.full_name, u.email
+                        FROM login_sessions AS s
+                        JOIN user_accounts AS u ON u.email = s.email
+                        WHERE s.token_hash = :token_hash
+                          AND s.revoked_at IS NULL
+                          AND s.expires_at > :now_ts
+                    """),
+                    {"token_hash": token_hash, "now_ts": int(time.time())},
+                ).fetchone()
+            break
+        except OperationalError:
+            if attempt == 0:
+                time.sleep(0.35)
+                continue
+            return None
 
     if row:
         return {"name": row[0], "email": row[1]}

@@ -21,25 +21,50 @@ def render_html(content):
 
 
 def _write_auth_cookie(token=None):
+    cookie_name_json = json.dumps(_AUTH_COOKIE_NAME)
     if token:
         token_literal = json.dumps(token)
-        cookie_action = (
-            f"document.cookie = {_AUTH_COOKIE_NAME!r} + '=' + {token_literal} + "
-            "'; Path=/; Max-Age=2592000; SameSite=Lax' + secure;"
-        )
+        js_body = f"""
+        (() => {{
+            const name = {cookie_name_json};
+            const val = {token_literal};
+            const isHttps = window.location.protocol === "https:";
+            const inFrame = (() => {{ try {{ return window.self !== window.top; }} catch (_) {{ return true; }} }})();
+            const attrs = isHttps
+                ? (inFrame ? "; SameSite=None; Secure; Partitioned" : "; SameSite=Lax; Secure")
+                : "; SameSite=Lax";
+            document.cookie = name + "=" + encodeURIComponent(val) + "; Path=/; Max-Age=2592000" + attrs;
+        }})();
+        """
     else:
-        cookie_action = (
-            f"document.cookie = {_AUTH_COOKIE_NAME!r} + "
-            "'=; Path=/; Max-Age=0; SameSite=Lax' + secure;"
-        )
+        js_body = f"""
+        (() => {{
+            const name = {cookie_name_json};
+            const isHttps = window.location.protocol === "https:";
+            const inFrame = (() => {{ try {{ return window.self !== window.top; }} catch (_) {{ return true; }} }})();
+            const attrs = isHttps
+                ? (inFrame ? "; SameSite=None; Secure; Partitioned" : "; SameSite=Lax; Secure")
+                : "; SameSite=Lax";
+            document.cookie = name + "=; Path=/; Max-Age=0" + attrs;
+        }})();
+        """
 
-    st.html(
-        f"""<script>
-        const secure = window.location.protocol === "https:" ? "; Secure" : "";
-        {cookie_action}
-        </script>""",
-        unsafe_allow_javascript=True
-    )
+    st.html(f"<script>{js_body}</script>", unsafe_allow_javascript=True)
+
+
+def _read_auth_cookie():
+    try:
+        cookies = getattr(st.context, "cookies", None)
+        if not cookies:
+            return None
+        raw = cookies.get(_AUTH_COOKIE_NAME)
+        if not raw or not isinstance(raw, str):
+            return None
+        from urllib.parse import unquote
+        cleaned = unquote(raw).strip()
+        return cleaned or None
+    except Exception:
+        return None
 
 
 def _restore_login():
@@ -48,29 +73,37 @@ def _restore_login():
         return
 
     pending_token = st.session_state.pop("_pending_login_cookie", None)
-    if pending_token:
-        _write_auth_cookie(pending_token)
+    cookie_token = _read_auth_cookie()
 
     active_token = st.session_state.get("auth_session_token")
     if active_token:
+        if pending_token or cookie_token != active_token:
+            _write_auth_cookie(pending_token or active_token)
         user = get_user_from_login_session(active_token)
         if user:
             st.session_state["user"] = user
             return
         st.session_state.pop("user", None)
         st.session_state.pop("auth_session_token", None)
+        _write_auth_cookie()
+        return
 
     if st.session_state.get("user"):
         st.session_state.pop("user", None)
 
-    cookie_token = st.context.cookies.get(_AUTH_COOKIE_NAME)
-    if not cookie_token:
+    candidate_cookie = pending_token or cookie_token
+    if not candidate_cookie:
         return
 
-    user = get_user_from_login_session(cookie_token)
+    if pending_token:
+        _write_auth_cookie(pending_token)
+
+    user = get_user_from_login_session(candidate_cookie)
     if user:
         st.session_state["user"] = user
-        st.session_state["auth_session_token"] = cookie_token
+        st.session_state["auth_session_token"] = candidate_cookie
+        if cookie_token != candidate_cookie:
+            _write_auth_cookie(candidate_cookie)
     else:
         _write_auth_cookie()
 
@@ -114,11 +147,17 @@ def _get_interview_entry_page():
 
 
 def _stop_active_interview_media():
-    """Stop Piper TTS playback and active PyAudio recording, returning any transcription."""
-    if st.session_state.get("question_audio_index") is not None:
-        from voice_handler import stop_speaking
+    """Stop active browser/server TTS playback and active microphone recording."""
+    active_q_audio = st.session_state.get("question_audio_index")
+    if active_q_audio is not None:
+        stop_key = f"speech_stop_nonce_{active_q_audio}"
+        st.session_state[stop_key] = int(st.session_state.get(stop_key, 0)) + 1
+        try:
+            from voice_handler import stop_speaking
 
-        stop_speaking()
+            stop_speaking()
+        except Exception:
+            pass
         st.session_state["question_audio_index"] = None
         st.session_state["question_playback_id"] = None
         st.session_state["question_audio_ends_at"] = None

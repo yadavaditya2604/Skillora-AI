@@ -262,5 +262,5 @@ dashboard_page = st.Page(
     dashboard,
     title="Dashboard",
     icon=":material/dashboard:",
-    default=True,
+    url_path="dashboard",
 )
