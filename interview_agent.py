@@ -10,30 +10,36 @@ from profession_catalog import infer_profession_category
 
 # Load local development variables; Streamlit Cloud secrets are read as a fallback.
 load_dotenv()
+logger = logging.getLogger(__name__)
 
 
 def _load_api_key():
     api_key = os.getenv("GEMINI_API_KEY")
     if api_key and api_key.strip():
-        return api_key.strip()
+        return api_key.strip(), "environment"
 
     try:
         import streamlit as st
 
         api_key = st.secrets.get("GEMINI_API_KEY")
-    except Exception:
+    except Exception as error:
         # Streamlit secrets are optional during local development.
-        return None
+        return None, f"streamlit_secrets_error:{type(error).__name__}"
 
-    return api_key.strip() if isinstance(api_key, str) and api_key.strip() else None
+    if isinstance(api_key, str) and api_key.strip():
+        return api_key.strip(), "streamlit_secrets"
+    return None, "missing"
 
 
-API_KEY = _load_api_key()
+API_KEY, API_KEY_SOURCE = _load_api_key()
+logger.info(
+    "Gemini API key configuration: present=%s source=%s",
+    bool(API_KEY),
+    API_KEY_SOURCE,
+)
 
 # Select the Gemini model
 MODEL = "gemini-3.5-flash-lite"
-
-logger = logging.getLogger(__name__)
 
 _ERROR_PREFIXES = ("ERROR:", "AI ERROR:")
 _RETRYABLE_STATUS_CODES = {429, 500, 502, 503, 504}
